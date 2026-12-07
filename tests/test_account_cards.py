@@ -1,5 +1,7 @@
 """Bank-card metadata and immutable ownership; all identifiers synthetic."""
 
+import os
+import sqlite3
 from datetime import date
 from decimal import Decimal
 
@@ -15,7 +17,16 @@ from fin.domain.accounts import (
     OpeningSnapshot,
 )
 from fin.domain.money import Money
-from fin.persistence import SQLiteCashRepository
+from fin.persistence import SCHEMA_VERSION, SQLiteCashRepository
+from fin.persistence.sqlite_bank import (
+    _SCHEMA,
+    _SCHEMA_V2,
+    _SCHEMA_V3,
+    _SCHEMA_V4,
+    _SCHEMA_V5,
+    _SCHEMA_V6,
+    _SCHEMA_V7,
+)
 from fin.web import create_app
 
 
@@ -180,3 +191,61 @@ def test_synthetic_iban_roundtrip_without_bank_transfer(tmp_path):
         with pytest.raises(ValueError, match="Moving"):
             repo.update_account(CashAccount("a", "Main", "UAH", AccountKind.BANK, "two", iban=iban))
         assert repo.get_account("a").bank_id == "one"
+
+
+def test_v7_to_v8_migration_keeps_ledger_and_private_backup(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
+    path = tmp_path / "fictional-v7.sqlite3"
+    with sqlite3.connect(path) as db:
+        for statements in (
+            _SCHEMA,
+            _SCHEMA_V2,
+            _SCHEMA_V3,
+            _SCHEMA_V4,
+            _SCHEMA_V5,
+            _SCHEMA_V6,
+            _SCHEMA_V7,
+        ):
+            for statement in statements:
+                db.execute(statement)
+        db.execute("PRAGMA user_version = 7")
+        db.execute("INSERT INTO banks (id,name) VALUES ('b','Fictional Bank')")
+        db.execute(
+            "INSERT INTO cash_accounts (id,name,currency,kind,bank_id) "
+            "VALUES ('a','Operating','UAH','bank','b')"
+        )
+        db.execute("INSERT INTO opening_snapshot (id,as_of) VALUES (1,'2028-01-01')")
+        db.execute(
+            "INSERT INTO opening_balances (account_id,amount,currency) "
+            "VALUES ('a','50.25','UAH')"
+        )
+        db.execute(
+            "INSERT INTO cash_events (id,effective_on,kind) "
+            "VALUES ('inflow1','2028-01-02','inflow')"
+        )
+        db.execute(
+            "INSERT INTO cash_legs (event_id,account_id,amount,currency) "
+            "VALUES ('inflow1','a','5.00','UAH')"
+        )
+        db.execute("INSERT INTO currencies (code) VALUES ('UAH'),('GBP')")
+    with SQLiteCashRepository(path) as repo:
+        assert repo.schema_version() == SCHEMA_VERSION == 8
+        assert repo.get_account("a").iban is None
+        assert repo.list_currencies() == ("UAH", "GBP")
+        assert repo.list_cards() == ()
+        assert repo.balances_on(date(2028, 1, 2)) == {
+            "a": Money(Decimal("55.25"), "UAH")
+        }
+        assert len(repo.list_cash_events()) == 1
+        repo.add_card(BankCard("card", "a", "Digital", "Visa", "0000"))
+    backups = list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))
+    assert len(backups) == 1
+    assert os.stat(backups[0]).st_mode & 0o077 == 0
+    with sqlite3.connect(backups[0]) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert db.execute("SELECT amount FROM opening_balances").fetchone()[0] == "50.25"
+        assert db.execute("SELECT amount FROM cash_legs").fetchone()[0] == "5.00"
+    with SQLiteCashRepository(path) as repo:
+        assert repo.schema_version() == 8
+        assert repo.list_cards() == (BankCard("card", "a", "Digital", "Visa", "0000"),)
+    assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))) == 1
