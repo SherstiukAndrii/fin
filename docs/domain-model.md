@@ -187,3 +187,15 @@ currency or deleting an in-use catalog code is unsupported.
 
 Statement imports with a stated nominal currency are also checked against the
 catalog before confirmation; a new code must be registered explicitly.
+
+### Bank-account identifiers and payment cards (SQLite v8)
+
+A bank monetary account has stable bank association, optional ISO 13616 IBAN,
+and real-money ledger legs. A securities custody account has an optional IBAN
+but **no separate cash balance**. A payment card points to exactly one monetary
+bank account; only the card display label, provider and last four digits are
+stored. A card **never** owns money, does not create a ledger event and is never
+aggregated as an extra asset. Full PAN and CVV are outside Fin scope. Account
+bank ownership and card-account relationships are immutable after creation.
+Legacy unassigned accounts remain readable, without enabling transfers between
+bank institutions.

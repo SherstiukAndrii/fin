@@ -12,6 +12,7 @@ from pathlib import Path
 from fin.domain.accounts import (
     AccountKind,
     Bank,
+    BankCard,
     CashAccount,
     CashEvent,
     CashEventKind,
@@ -95,27 +96,31 @@ class SQLiteCashRepository(SQLiteBankRepository):
             if self.get_bank(account.bank_id) is None:
                 raise ValueError("Unknown bank")
             self._db.execute(
-                "INSERT INTO securities_accounts (id, bank_id, name) VALUES (?, ?, ?)",
-                (account.id, account.bank_id, account.name),
+                "INSERT INTO securities_accounts (id, bank_id, name, iban) VALUES (?, ?, ?, ?)",
+                (account.id, account.bank_id, account.name, account.iban),
             )
 
     def update_securities_account(self, account: SecuritiesAccount) -> None:
         with self._db:
-            if self.get_securities_account(account.id) is None:
+            old = self.get_securities_account(account.id)
+            if old is None:
                 raise ValueError("Securities account not found")
-            if self.get_bank(account.bank_id) is None:
-                raise ValueError("Unknown bank")
+            if account.bank_id != old.bank_id:
+                raise ValueError("Moving a securities account to another bank is not supported")
             self._db.execute(
-                "UPDATE securities_accounts SET bank_id=?, name=? WHERE id=?",
-                (account.bank_id, account.name, account.id),
+                "UPDATE securities_accounts SET name=?, iban=? WHERE id=?",
+                (account.name, account.iban, account.id),
             )
 
     def get_securities_account(self, account_id: str) -> SecuritiesAccount | None:
         row = self._db.execute(
-            "SELECT id, bank_id, name FROM securities_accounts WHERE id=?", (account_id,)
+            "SELECT id, bank_id, name, iban FROM securities_accounts WHERE id=?",
+            (account_id,),
         ).fetchone()
         return (
-            SecuritiesAccount(row["id"], row["bank_id"], row["name"]) if row is not None else None
+            SecuritiesAccount(row["id"], row["bank_id"], row["name"], row["iban"])
+            if row is not None
+            else None
         )
 
     def list_securities_accounts(self) -> tuple[SecuritiesAccount, ...]:
@@ -123,6 +128,45 @@ class SQLiteCashRepository(SQLiteBankRepository):
             "SELECT id FROM securities_accounts ORDER BY bank_id, name COLLATE NOCASE, id"
         ).fetchall()
         return tuple(self.get_securities_account(row["id"]) for row in rows)
+
+    def add_card(self, card: BankCard) -> None:
+        """A card points to a bank account; it never adds another balance."""
+        with self._db:
+            account = self.get_account(card.account_id)
+            if account is None or account.kind != AccountKind.BANK or account.bank_id is None:
+                raise ValueError("A card requires a monetary bank account")
+            self._db.execute(
+                """INSERT INTO bank_cards (id, account_id, name, provider, last_four)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (card.id, card.account_id, card.name, card.provider, card.last_four),
+            )
+
+    def get_card(self, identifier: str) -> BankCard | None:
+        row = self._db.execute(
+            "SELECT id, account_id, name, provider, last_four FROM bank_cards WHERE id=?",
+            (identifier,),
+        ).fetchone()
+        return (
+            BankCard(row["id"], row["account_id"], row["name"], row["provider"], row["last_four"])
+            if row is not None
+            else None
+        )
+
+    def list_cards(self) -> tuple[BankCard, ...]:
+        ids = self._db.execute("SELECT id FROM bank_cards ORDER BY account_id,name,id").fetchall()
+        return tuple(self.get_card(row["id"]) for row in ids)
+
+    def update_card(self, card: BankCard) -> None:
+        with self._db:
+            old = self.get_card(card.id)
+            if old is None:
+                raise ValueError("Card not found")
+            if card.account_id != old.account_id:
+                raise ValueError("Moving a card to another money account is not supported")
+            self._db.execute(
+                "UPDATE bank_cards SET name=?, provider=?, last_four=? WHERE id=?",
+                (card.name, card.provider, card.last_four, card.id),
+            )
 
     def update_account(self, account: CashAccount) -> None:
         """Protect identity, currency and activation history from silent changes."""
@@ -136,14 +180,11 @@ class SQLiteCashRepository(SQLiteBankRepository):
                 raise ValueError("Bank account and physical cash cannot be converted")
             if account.opened_on is not None and account.opened_on != old.opened_on:
                 raise ValueError("Account activation date cannot change")
-            bank_id = account.bank_id if account.bank_id is not None else old.bank_id
-            if bank_id is not None and self.get_bank(bank_id) is None:
-                raise ValueError("Unknown bank")
-            if account.kind == AccountKind.CASH and bank_id is not None:
-                raise ValueError("Physical cash cannot belong to a bank")
+            if account.bank_id is not None and account.bank_id != old.bank_id:
+                raise ValueError("Moving an account between banks is not supported")
             self._db.execute(
-                "UPDATE cash_accounts SET name=?, bank_id=? WHERE id=?",
-                (account.name, bank_id, account.id),
+                "UPDATE cash_accounts SET name=?, iban=? WHERE id=?",
+                (account.name, account.iban, account.id),
             )
 
     def update_opening_snapshot(self, snapshot: OpeningSnapshot) -> None:
@@ -226,8 +267,8 @@ class SQLiteCashRepository(SQLiteBankRepository):
                 if self.get_bank(account.bank_id) is None:
                     raise ValueError("Unknown bank")
             self._db.execute(
-                """INSERT INTO cash_accounts (id, name, currency, kind, bank_id, opened_on)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO cash_accounts (id, name, currency, kind, bank_id, opened_on, iban)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     account.id,
                     account.name,
@@ -235,12 +276,13 @@ class SQLiteCashRepository(SQLiteBankRepository):
                     account.kind.value,
                     account.bank_id,
                     account.opened_on.isoformat() if account.opened_on is not None else None,
+                    account.iban,
                 ),
             )
 
     def get_account(self, account_id: str) -> CashAccount | None:
         row = self._db.execute(
-            "SELECT id, name, currency, kind, bank_id, opened_on FROM cash_accounts WHERE id = ?",
+            "SELECT id, name, currency, kind, bank_id, opened_on, iban FROM cash_accounts WHERE id = ?",
             (account_id,),
         ).fetchone()
         if row is None:
@@ -252,6 +294,7 @@ class SQLiteCashRepository(SQLiteBankRepository):
             AccountKind(row["kind"]),
             row["bank_id"],
             date.fromisoformat(row["opened_on"]) if row["opened_on"] else None,
+            row["iban"],
         )
 
     def list_accounts(self) -> tuple[CashAccount, ...]:

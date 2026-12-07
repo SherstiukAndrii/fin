@@ -459,3 +459,14 @@ creating a new account or holding. Existing currency codes from every legacy
 ledger and securities table are imported into the catalog during the additive
 v7 migration; no historical balances or conversions are changed. The registry
 is append-only to prevent accidentally invalidating existing holdings.
+
+### Money UI refinement (SQLite v8)
+
+IBANs are optional validated metadata on monetary and custody accounts. Payment
+cards are attached to one monetary bank account and store **only a display
+label, payment network and the last four digits**; neither full PAN nor CVV is
+persisted. Multiple cards may share one account, never duplicating its balance.
+Bank ownership cannot be changed in the account editor. The local database is
+upgraded additively to v8 with a private pre-migration backup. Bare bank domains
+such as `www.example.org` are normalized to HTTPS, while unsafe URL schemes
+are rejected.

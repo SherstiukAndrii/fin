@@ -26,7 +26,7 @@ from fin.domain.bank import (
 from fin.domain.money import CurrencyMismatchError, Money
 from fin.domain.securities_import import SecuritiesEntry
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _SCHEMA = (
     """CREATE TABLE bond_instruments (
@@ -179,6 +179,18 @@ _SCHEMA_V7 = (
         code TEXT PRIMARY KEY
     )""",
 )
+_SCHEMA_V8 = (
+    "ALTER TABLE cash_accounts ADD COLUMN iban TEXT",
+    "ALTER TABLE securities_accounts ADD COLUMN iban TEXT",
+    """CREATE TABLE bank_cards (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES cash_accounts(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        provider TEXT NOT NULL CHECK (provider IN ('Visa','Mastercard','Prostir','Amex','Other')),
+        last_four TEXT NOT NULL CHECK (length(last_four)=4 AND last_four NOT GLOB '*[^0-9]*')
+    )""",
+    "CREATE INDEX bank_cards_account_idx ON bank_cards(account_id)",
+)
 _DEFAULT_CURRENCIES = ("UAH", "USD", "EUR")
 _LEGACY_CURRENCY_TABLES = (
     "bond_instruments",
@@ -201,7 +213,7 @@ def _backup_for_migration(db: sqlite3.Connection, path: str | Path) -> None:
     directory = root / "fin" / "backups"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     suffix = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
-    target = directory / f"fin-pre-v7-{suffix}-{uuid4().hex[:8]}.sqlite3"
+    target = directory / f"fin-pre-v8-{suffix}-{uuid4().hex[:8]}.sqlite3"
     fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
     os.close(fd)
     try:
@@ -213,11 +225,11 @@ def _backup_for_migration(db: sqlite3.Connection, path: str | Path) -> None:
 
 
 def _migrate(db: sqlite3.Connection) -> None:
-    """Atomically migrate versions 0–6 to 7; never discard historical data."""
+    """Atomically migrate versions 0–7 to 8; never discard historical data."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
         return
-    if version not in (0, 1, 2, 3, 4, 5, 6):
+    if version not in (0, 1, 2, 3, 4, 5, 6, 7):
         raise RuntimeError(f"Unsupported Fin database schema version: {version}")
     # Do not use executescript: it commits pending transactions implicitly.
     db.execute("BEGIN IMMEDIATE")
@@ -269,6 +281,9 @@ def _migrate(db: sqlite3.Connection) -> None:
                     f"INSERT OR IGNORE INTO currencies(code) "
                     f"SELECT DISTINCT currency FROM {table} WHERE currency IS NOT NULL"
                 )
+        if version < 8:
+            for sql in _SCHEMA_V8:
+                db.execute(sql)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         db.commit()
     except BaseException:

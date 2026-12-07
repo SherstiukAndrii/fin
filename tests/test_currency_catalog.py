@@ -108,17 +108,17 @@ def test_migrate_v6_registers_legacy_codes_without_changing_money(tmp_path, monk
             "VALUES ('legacy-cash','12.34','GBP')"
         )
     with SQLiteCashRepository(path) as repo:
-        assert repo.schema_version() == SCHEMA_VERSION == 7
+        assert repo.schema_version() == SCHEMA_VERSION == 8
         assert repo.list_currencies() == ("UAH", "USD", "EUR", "GBP")
         assert repo.get_account("legacy-cash").currency == "GBP"
         assert repo.get_opening_snapshot().balances[0].amount == Money(Decimal("12.34"), "GBP")
-    backups = list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))
+    backups = list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     with SQLiteCashRepository(path) as repo:
         assert repo.list_currencies() == ("UAH", "USD", "EUR", "GBP")
-    assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))) == 1
+    assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))) == 1
 
 
 def test_securities_import_does_not_bypass_catalog(tmp_path):

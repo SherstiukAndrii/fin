@@ -38,23 +38,43 @@ class CashEventKind(StrEnum):
     RECEIPT = "receipt"
 
 
-def _web_link(value: str | None) -> None:
-    """Never render a user-managed javascript/file/data URL as a bank link."""
-    if value is None:
-        return
-    if not isinstance(value, str) or len(value) > 1024:
-        raise ValueError("Bank link must be a URL up to 1024 characters")
+def _web_link(value: str | None) -> str | None:
+    """Accept bare domains, normalize to HTTPS, reject credentials or unsafe URLs."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 1024 or value != value.strip():
+        raise ValueError("Bank link must be a clean URL up to 1024 characters")
+    if "://" not in value and not value.startswith("//"):
+        value = "https://" + value
     url = urlsplit(value)
     if (
-        value != value.strip()
-        or url.scheme != "https"
+        url.scheme != "https"
         or not url.hostname
+        or "." not in url.hostname
         or url.username is not None
         or url.password is not None
         or url.fragment
-        or any(ord(char) < 32 for char in value)
+        or any(char.isspace() or ord(char) < 32 for char in value)
+        or url.port not in (None, 443)
     ):
         raise ValueError("Bank links must be clean HTTPS addresses")
+    return value
+
+
+def _iban(value: str | None) -> str | None:
+    """Normalized ISO 13616 IBAN; optional metadata, never a money balance."""
+    if value is None or not value.strip():
+        return None
+    if not isinstance(value, str):
+        raise ValueError("IBAN must be text")
+    code = "".join(value.split()).upper()
+    if not (15 <= len(code) <= 34 and re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]+", code)):
+        raise ValueError("IBAN must be 15 to 34 letters/digits with a country and check digits")
+    rearranged = code[4:] + code[:4]
+    digits = "".join(str(ord(char) - 55) if char.isalpha() else char for char in rearranged)
+    if int(digits) % 97 != 1:
+        raise ValueError("IBAN check digits are invalid")
+    return code
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +88,8 @@ class Bank:
         _id(self.id)
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Bank name must not be blank")
-        _web_link(self.website_url)
-        _web_link(self.cabinet_url)
+        object.__setattr__(self, "website_url", _web_link(self.website_url))
+        object.__setattr__(self, "cabinet_url", _web_link(self.cabinet_url))
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,12 +99,14 @@ class SecuritiesAccount:
     id: str
     bank_id: str
     name: str
+    iban: str | None = None
 
     def __post_init__(self) -> None:
         _id(self.id)
         _id(self.bank_id)
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Securities account name must not be blank")
+        object.__setattr__(self, "iban", _iban(self.iban))
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +117,7 @@ class CashAccount:
     kind: AccountKind
     bank_id: str | None = None
     opened_on: date | None = None
+    iban: str | None = None
 
     def __post_init__(self) -> None:
         _id(self.id)
@@ -109,6 +132,30 @@ class CashAccount:
             raise ValueError("Physical cash cannot belong to a bank")
         if self.opened_on is not None:
             _day(self.opened_on)
+        if self.kind == AccountKind.CASH and self.iban:
+            raise ValueError("Physical cash does not have an IBAN")
+        object.__setattr__(self, "iban", _iban(self.iban))
+
+
+@dataclass(frozen=True, slots=True)
+class BankCard:
+    """Payment card metadata linked to a money account; never stores money or PAN."""
+
+    id: str
+    account_id: str
+    name: str
+    provider: str
+    last_four: str
+
+    def __post_init__(self) -> None:
+        _id(self.id)
+        _id(self.account_id)
+        if not isinstance(self.name, str) or not self.name.strip() or len(self.name) > 120:
+            raise ValueError("Card name is required (up to 120 characters)")
+        if self.provider not in {"Visa", "Mastercard", "Prostir", "Amex", "Other"}:
+            raise ValueError("Unsupported card provider")
+        if not isinstance(self.last_four, str) or re.fullmatch(r"[0-9]{4}", self.last_four) is None:
+            raise ValueError("Enter exactly the last four card digits; do not store full PAN")
 
 
 @dataclass(frozen=True, slots=True)
