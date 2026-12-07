@@ -48,7 +48,7 @@ def test_catalog_is_used_in_all_new_currency_forms_and_post_validation(tmp_path)
         assert (
             client.post(
                 "/bank/bank",
-                data={"csrf": token, "id": "fictional-bank", "name": "Fictional Bank"},
+                data={"csrf": token, "id": "fictional_bank", "name": "Fictional Bank"},
                 follow_redirects=False,
             ).status_code
             == 303
