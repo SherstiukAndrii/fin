@@ -141,8 +141,8 @@
       </div>
       <div class="page-heading-actions">
         {% if area == 'money' %}
-          {{ action('+ Наличные', 'form-cash', 'accounts', 'primary' if not banks else 'subtle') }}
-          {{ action('+ Банк', 'form-bank', 'accounts', 'subtle' if not banks else 'primary') }}
+          {{ action('+ Наличные', 'form-cash', 'accounts', 'subtle') }}
+          {{ action('+ Банк', 'form-bank', 'accounts', 'subtle') }}
           <details class="advanced-money">
             <summary>Настройки учёта</summary>
             <div class="secondary-controls">
@@ -274,7 +274,7 @@
                 <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#bank-cards"
                    data-form-id="form-card" data-prefill-bank="{{ selected_bank.id }}">+ Карта</a>
               {% else %}
-                <span class="action disabled-action" title="Сначала создай денежный счёт в этом банке" aria-disabled="true">+ Карта</span>
+                <span class="action disabled-action" tabindex="0" title="Сначала создай денежный счёт в этом банке" aria-disabled="true">+ Карта</span>
               {% endif %}
             </div>
             <details class="secondary-actions">

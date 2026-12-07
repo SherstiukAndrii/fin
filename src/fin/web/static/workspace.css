@@ -268,3 +268,12 @@ dd { margin:0;font-weight:650;overflow-wrap:anywhere; }
 .form-errors li { margin:4px 0; }
 #workspace-dialog [aria-invalid="true"] { border-color:#bd4d58;outline:2px solid #f8d4d7; }
 #workspace-dialog-body .small { line-height:1.45; }
+
+/* Keep bank creation in the toolbar without competing with the account overview. */
+.page-heading-actions [data-form-id="form-cash"],
+.page-heading-actions [data-form-id="form-bank"] {
+  min-height:32px;
+  padding:6px 10px;
+  font-size:12px;
+}
+.disabled-action:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
