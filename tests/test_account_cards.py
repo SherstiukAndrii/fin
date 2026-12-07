@@ -4,10 +4,19 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from fastapi.testclient import TestClient
 
-from fin.domain.accounts import AccountKind, Bank, BankCard, CashAccount, OpeningBalance, OpeningSnapshot
+from fin.domain.accounts import (
+    AccountKind,
+    Bank,
+    BankCard,
+    CashAccount,
+    OpeningBalance,
+    OpeningSnapshot,
+)
 from fin.domain.money import Money
 from fin.persistence import SQLiteCashRepository
+from fin.web import create_app
 
 
 def test_cards_share_bank_account_balance_and_do_not_create_money(tmp_path):
@@ -56,9 +65,6 @@ def test_iban_validation_and_link_normalization():
 
 
 def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_path):
-    from fastapi.testclient import TestClient
-    from fin.web import create_app
-
     path = tmp_path / "fictional-ui.sqlite3"
     with SQLiteCashRepository(path) as repo:
         repo.add_bank(Bank("b", "Demo Bank"))
@@ -98,9 +104,6 @@ def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_pa
 
 
 def test_bank_links_are_normalized_and_multiple_errors_are_displayed(tmp_path):
-    from fastapi.testclient import TestClient
-    from fin.web import create_app
-
     path = tmp_path / "synthetic-links.sqlite3"
     with SQLiteCashRepository(path):
         pass
