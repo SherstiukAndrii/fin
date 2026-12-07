@@ -45,6 +45,14 @@ def test_catalog_is_used_in_all_new_currency_forms_and_post_validation(tmp_path)
         pass
     with TestClient(create_app(path)) as client:
         token = client.app.state.csrf_token
+        assert (
+            client.post(
+                "/bank/bank",
+                data={"csrf": token, "id": "fictional-bank", "name": "Fictional Bank"},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
         page = client.get("/bank/forms").text
         for action in ("/bank/account", "/bank/cash", "/bank/bond", "/bank/deposit"):
             html = page.split(f'action="{action}"', 1)[1].split("</form>", 1)[0]

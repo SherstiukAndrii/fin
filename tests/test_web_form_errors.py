@@ -43,6 +43,12 @@ def send(browser, kind, values):
 
 def input_value(response, name, value):
     expected = re.escape(value)
+    if name == "currency":
+        assert re.search(
+            rf'<option\b[^>]*\bvalue="{expected}"[^>]*\bselected\b',
+            response.text,
+        ), f"Lost currency selection: {value}"
+        return
     assert re.search(
         rf'<input\b[^>]*\bname="{re.escape(name)}"[^>]*\bvalue="{expected}"',
         response.text,
