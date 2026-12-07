@@ -121,7 +121,6 @@ def test_migrate_v6_registers_legacy_codes_without_changing_money(tmp_path, monk
     assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))) == 1
 
 
-
 def test_securities_import_does_not_bypass_catalog(tmp_path):
     path = tmp_path / "fictional-import.sqlite3"
     entry = SecuritiesEntry(
