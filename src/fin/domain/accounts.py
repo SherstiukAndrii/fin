@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 from fin.domain.money import CurrencyMismatchError, Money
 
@@ -37,12 +38,88 @@ class CashEventKind(StrEnum):
     RECEIPT = "receipt"
 
 
+def _web_link(value: str | None) -> str | None:
+    """Accept bare domains, normalize to HTTPS, reject credentials or unsafe URLs."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 1024 or value != value.strip():
+        raise ValueError("Bank link must be a clean URL up to 1024 characters")
+    if "://" not in value and not value.startswith("//"):
+        value = "https://" + value
+    url = urlsplit(value)
+    if (
+        url.scheme != "https"
+        or not url.hostname
+        or "." not in url.hostname
+        or url.username is not None
+        or url.password is not None
+        or url.fragment
+        or any(char.isspace() or ord(char) < 32 for char in value)
+        or url.port not in (None, 443)
+    ):
+        raise ValueError("Bank links must be clean HTTPS addresses")
+    return value
+
+
+def _iban(value: str | None) -> str | None:
+    """Normalized ISO 13616 IBAN; optional metadata, never a money balance."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("IBAN must be text")
+    if not value.strip():
+        return None
+    code = "".join(value.split()).upper()
+    if not (15 <= len(code) <= 34 and re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]+", code)):
+        raise ValueError("IBAN must be 15 to 34 letters/digits with a country and check digits")
+    rearranged = code[4:] + code[:4]
+    digits = "".join(str(ord(char) - 55) if char.isalpha() else char for char in rearranged)
+    if int(digits) % 97 != 1:
+        raise ValueError("IBAN check digits are invalid")
+    return code
+
+
+@dataclass(frozen=True, slots=True)
+class Bank:
+    id: str
+    name: str
+    website_url: str | None = None
+    cabinet_url: str | None = None
+
+    def __post_init__(self) -> None:
+        _id(self.id)
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Bank name must not be blank")
+        object.__setattr__(self, "website_url", _web_link(self.website_url))
+        object.__setattr__(self, "cabinet_url", _web_link(self.cabinet_url))
+
+
+@dataclass(frozen=True, slots=True)
+class SecuritiesAccount:
+    """Custody record inside a bank; never counted as a cash balance."""
+
+    id: str
+    bank_id: str
+    name: str
+    iban: str | None = None
+
+    def __post_init__(self) -> None:
+        _id(self.id)
+        _id(self.bank_id)
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Securities account name must not be blank")
+        object.__setattr__(self, "iban", _iban(self.iban))
+
+
 @dataclass(frozen=True, slots=True)
 class CashAccount:
     id: str
     name: str
     currency: str
     kind: AccountKind
+    bank_id: str | None = None
+    opened_on: date | None = None
+    iban: str | None = None
 
     def __post_init__(self) -> None:
         _id(self.id)
@@ -51,6 +128,36 @@ class CashAccount:
         Money(Decimal("0"), self.currency)  # Reuse the shared currency validation.
         if not isinstance(self.kind, AccountKind):
             raise ValueError("Unsupported account kind")
+        if self.bank_id is not None:
+            _id(self.bank_id)
+        if self.kind == AccountKind.CASH and self.bank_id is not None:
+            raise ValueError("Physical cash cannot belong to a bank")
+        if self.opened_on is not None:
+            _day(self.opened_on)
+        if self.kind == AccountKind.CASH and self.iban:
+            raise ValueError("Physical cash does not have an IBAN")
+        object.__setattr__(self, "iban", _iban(self.iban))
+
+
+@dataclass(frozen=True, slots=True)
+class BankCard:
+    """Payment card metadata linked to a money account; never stores money or PAN."""
+
+    id: str
+    account_id: str
+    name: str
+    provider: str
+    last_four: str
+
+    def __post_init__(self) -> None:
+        _id(self.id)
+        _id(self.account_id)
+        if not isinstance(self.name, str) or not self.name.strip() or len(self.name) > 120:
+            raise ValueError("Card name is required (up to 120 characters)")
+        if self.provider not in {"Visa", "Mastercard", "Prostir", "Amex", "Other"}:
+            raise ValueError("Unsupported card provider")
+        if not isinstance(self.last_four, str) or re.fullmatch(r"[0-9]{4}", self.last_four) is None:
+            raise ValueError("Enter exactly the last four card digits; do not store full PAN")
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,9 +273,16 @@ def actual_balances(
         if row.amount.currency != account_map[row.account_id].currency:
             raise CurrencyMismatchError("Opening balance currency does not match account")
         initial[row.account_id] = row.amount
-    if set(initial) != set(account_map):
-        raise ValueError("Opening snapshot must contain every cash account")
+    later = {
+        account.id
+        for account in account_map.values()
+        if account.opened_on is not None and account.opened_on > opening.as_of
+    }
+    if set(initial) != set(account_map) - later:
+        raise ValueError("Opening snapshot must contain every account active at opening")
     result = dict(initial)
+    for account_id in later:
+        result[account_id] = Money(Decimal("0"), account_map[account_id].currency)
     seen_events: set[str] = set()
     seen_receipts: set[str] = set()
     for event in events:
@@ -185,7 +299,13 @@ def actual_balances(
                 raise ValueError("Cash event references an unknown account")
             if leg.change.currency != account.currency:
                 raise CurrencyMismatchError("Cash event currency does not match account")
+            if account.opened_on is not None and event.effective_on < account.opened_on:
+                raise ValueError("Cash event predates account activation")
         if opening.as_of < event.effective_on <= as_of:
             for leg in event.legs:
                 result[leg.account_id] += leg.change
-    return result
+    return {
+        account_id: money
+        for account_id, money in result.items()
+        if account_map[account_id].opened_on is None or account_map[account_id].opened_on <= as_of
+    }

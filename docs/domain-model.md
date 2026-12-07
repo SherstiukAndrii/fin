@@ -140,3 +140,62 @@ Display **Total Nominal and Total Real side by side**; they are views of one cap
 - Tests should cover currencies, snapshots, post-snapshot purchase/deposit debits, **multiple coupons before an OVGZ's redemption and independent coupon/principal schedules**, scheduled/partial/late receipts, principal-versus-profit separation, no automatic reinvestment, Free tiers and selling costs, dated FX/staleness, missing values, Fire periods, real-versus-nominal values and monthly reconciliation.
 
 Unresolved **technical parameters** (not unapproved Q01–Q16 choices) are tracked in [implementation details](open-questions.md).
+
+## 8. Banks, monetary accounts and securities custody (SQLite v6)
+
+A **Bank** is an institution rather than a money balance. The same bank
+may own multiple bank accounts even when their currencies are identical.
+Money accounts have their own IDs and exact per-currency balances; physical
+cash locations never belong to a bank. A **SecuritiesAccount** belongs to a
+bank but is a custody address with no cash balance or automatic security
+valuation. A custody entry is not evidence of an owned bond and cannot
+double count imported positions.
+
+For a new money account whose activation date is `a > s` (opening
+snapshot date `s`), define its actual closing balance:
+
+- unavailable for `d < a`, even if `d >= s`;
+- zero at `d = a` until an explicitly posted same-day cash movement;
+- sum of its eligible, native-currency cash-event legs dated `a <= e <= d`
+  for subsequent `d > a`.
+
+Accounts already present at `s` retain their explicit opening amounts.
+Adding an account must not insert a new `opening_balances` row, create an
+income event or replay an investment purchase. Transfers use two equal and
+opposite legs in one currency; no implicit FX. The repository rejects an
+event earlier than an account's activation, including when editing an event.
+A monthly observation on date `t` includes only accounts active at `t`
+and does not retroactively add later accounts to old observations.
+
+The v6 SQLite upgrade is transactional and protected by a private,
+pre-upgrade copy. Historic financial amounts remain stored as decimal
+strings. Names and HTTPS bank links are metadata, never login credentials.
+Deletion protects linked accounts and requires explicit signed review.
+
+
+### Local currency registry (SQLite v7)
+
+Currency identifiers in persisted accounting records remain exact strings
+(uppercase alphanumeric codes, including extended crypto codes such as USDT).
+The domain `Money` value object checks identifier syntax, not database
+membership. At the persistence boundary, new accounts and investments require
+membership in the finite, user-expandable `currencies` registry. Existing
+non-default codes across the ledger are registered in the non-destructive
+migration; users may explicitly register more codes in Money. A new code
+never creates a balance, exchange rate or conversion. Changing an account's
+currency or deleting an in-use catalog code is unsupported.
+
+Statement imports with a stated nominal currency are also checked against the
+catalog before confirmation; a new code must be registered explicitly.
+
+### Bank-account identifiers and payment cards (SQLite v8)
+
+A bank monetary account has stable bank association, optional ISO 13616 IBAN,
+and real-money ledger legs. A securities custody account has an optional IBAN
+but **no separate cash balance**. A payment card points to exactly one monetary
+bank account; only the card display label, provider and last four digits are
+stored. A card **never** owns money, does not create a ledger event and is never
+aggregated as an extra asset. Full PAN and CVV are outside Fin scope. Account
+bank ownership and card-account relationships are immutable after creation.
+Legacy unassigned accounts remain readable, without enabling transfers between
+bank institutions.

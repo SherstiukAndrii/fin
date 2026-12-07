@@ -139,6 +139,25 @@
       return;
     }
     const cloned = form.cloneNode(true);
+    cloned.noValidate = true;
+    const bankId = trigger.dataset.prefillBank;
+    if (bankId) {
+      cloned.querySelectorAll('select[name="bank_id"]').forEach((input) => {
+        if ([...input.options].some((option) => option.value === bankId)) input.value = bankId;
+      });
+      const picker = cloned.querySelector('select[name="account_id"]');
+      if (picker) {
+        [...picker.options].forEach((option) => {
+          option.hidden = option.dataset.bankId !== bankId;
+          option.disabled = option.hidden;
+        });
+        picker.value = [...picker.options].find((option) => !option.hidden)?.value || "";
+      }
+    }
+    if (trigger.dataset.prefillAccount) {
+      const picker = cloned.querySelector('select[name="account_id"]');
+      if (picker) picker.value = trigger.dataset.prefillAccount;
+    }
     openDialog(trigger.textContent.trim(), cloned, trigger);
     refreshFormFields(cloned);
     cloned.querySelectorAll("input[data-grouped]").forEach(formatNumber);
@@ -223,6 +242,56 @@
     if (search) search.value = "";
   }
 
+  function showFormErrors(form, messages) {
+    form.querySelector(".form-errors")?.remove();
+    form.querySelectorAll("[aria-invalid]").forEach((field) => field.removeAttribute("aria-invalid"));
+    if (!messages.length) return;
+    const panel = document.createElement("div");
+    panel.className = "form-errors";
+    panel.setAttribute("role", "alert");
+    const title = document.createElement("strong");
+    title.textContent = "Исправь ошибки:";
+    const list = document.createElement("ul");
+    for (const message of messages) {
+      const li = document.createElement("li");
+      li.textContent = message;
+      list.append(li);
+    }
+    panel.append(title, list);
+    form.prepend(panel);
+    panel.scrollIntoView({block: "nearest"});
+  }
+
+  function invalidFormFields(form) {
+    const messages = [];
+    for (const field of [...form.elements]) {
+      if (!field.willValidate) continue;
+      const label = field.closest("label")?.textContent?.trim().split("\n")[0] || field.name;
+      let linkError = "";
+      if (field.name === "website_url" || field.name === "cabinet_url") {
+        const raw = field.value.trim();
+        if (raw) {
+          try {
+            const candidate = raw.includes("://") ? raw : "https://" + raw;
+            const url = new URL(candidate);
+            if (field.value !== raw || raw.startsWith("//") || /\s/.test(raw)
+              || url.protocol !== "https:" || !url.hostname.includes(".")
+              || url.username || url.password || url.hash
+              || (url.port !== "" && url.port !== "443")) {
+              throw new Error("Unsafe bank link");
+            }
+          } catch (_) {
+            linkError = "Укажи безопасный HTTPS-адрес или www.example.com";
+          }
+        }
+      }
+      if (field.checkValidity() && !linkError) continue;
+      field.setAttribute("aria-invalid", "true");
+      messages.push(label + ": " + (linkError || field.validationMessage));
+    }
+    return messages;
+  }
+
   async function submitAction(form) {
     const url = asOfURL(form.action);
     const response = await fetch(url, {
@@ -232,7 +301,8 @@
     const doc = new DOMParser().parseFromString(await response.text(), "text/html");
     if (!response.ok) {
       const error = doc.querySelector('[role="alert"]');
-      showMessage(error?.textContent?.trim() || "Ошибка сохранения. Проверь введённые данные.", true);
+      const message = error?.textContent?.trim() || "Ошибка сохранения. Проверь введённые данные.";
+      showFormErrors(form, message.split("\n").map((part) => part.trim()).filter(Boolean));
       return;
     }
     if (url.pathname === "/bank/securities/preview") {
@@ -267,7 +337,12 @@
     if (!(form instanceof HTMLFormElement) || !form.closest("#workspace-dialog")) return;
     event.preventDefault();
     if (busy) return;
-    if (!form.reportValidity()) return;
+    const problems = invalidFormFields(form);
+    if (problems.length) {
+      showFormErrors(form, problems);
+      return;
+    }
+    showFormErrors(form, []);
     busy = true;
     const button = event.submitter || form.querySelector('button[type="submit"],button:not([type])');
     if (button) button.disabled = true;
