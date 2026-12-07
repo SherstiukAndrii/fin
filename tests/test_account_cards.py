@@ -246,3 +246,34 @@ def test_v7_to_v8_migration_keeps_ledger_and_private_backup(tmp_path, monkeypatc
         assert repo.schema_version() == 8
         assert repo.list_cards() == (BankCard("card", "a", "Digital", "Visa", "0000"),)
     assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))) == 1
+
+
+def test_legacy_unassigned_bank_account_is_stable_and_not_moveable(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
+    path = tmp_path / "legacy-unassigned.sqlite3"
+    with SQLiteCashRepository(path) as repo:
+        repo.add_account(CashAccount("old", "Old Account", "UAH", AccountKind.BANK))
+    with TestClient(create_app(path), base_url="http://localhost") as client:
+        view = client.get("/bank?area=money&target=old").text
+        assert "Old Account" in view
+        assert "БАНКОВСКИЙ СЧЁТ" in view
+        assert 'data-edit-action="/bank/edit_account"' in view
+        forms = client.get("/bank/forms").text
+        assert "Исторический счёт без банка" in forms
+        assert "Перенос счёта между банками невозможен" in forms
+        rejected = client.post(
+            "/bank/edit_account",
+            data={
+                "csrf": client.app.state.csrf_token,
+                "id": "old",
+                "name": "Changed",
+                "currency": "UAH",
+                "kind": "bank",
+                "bank_id": "another_bank",
+            },
+            follow_redirects=False,
+        )
+        assert rejected.status_code == 422
+    with SQLiteCashRepository(path) as repo:
+        assert repo.get_account("old").bank_id is None
+        assert repo.get_account("old").name == "Old Account"
