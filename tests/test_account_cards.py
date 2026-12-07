@@ -248,7 +248,7 @@ def test_v7_to_v8_migration_keeps_ledger_and_private_backup(tmp_path, monkeypatc
     assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))) == 1
 
 
-def test_legacy_unassigned_bank_account_is_stable_and_not_moveable(tmp_path, monkeypatch):
+def test_tc24_legacy_unassigned_bank_account(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
     path = tmp_path / "legacy-unassigned.sqlite3"
     with SQLiteCashRepository(path) as repo:
