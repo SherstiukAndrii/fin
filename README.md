@@ -448,3 +448,14 @@ any monetary or custody account is still associated with the bank.
 remain separate from securities accounts; linking each holding to a
 specific custody or monetary account is a follow-up PR. Registering a
 securities account does not import securities or make a cash movement.
+
+
+### Currency catalog (SQLite v7)
+
+Currency selection in Bank/Cash and investment forms uses one finite, offline
+SQLite catalog. UAH, USD and EUR are preloaded. Use **Money → + Валюта** to
+register other validated uppercase currency codes (including BTC/USDT) before
+creating a new account or holding. Existing currency codes from every legacy
+ledger and securities table are imported into the catalog during the additive
+v7 migration; no historical balances or conversions are changed. The registry
+is append-only to prevent accidentally invalidating existing holdings.

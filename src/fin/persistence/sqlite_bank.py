@@ -26,7 +26,7 @@ from fin.domain.bank import (
 from fin.domain.money import CurrencyMismatchError, Money
 from fin.domain.securities_import import SecuritiesEntry
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 _SCHEMA = (
     """CREATE TABLE bond_instruments (
@@ -174,6 +174,24 @@ _SCHEMA_V6 = (
     "CREATE INDEX securities_accounts_bank_idx ON securities_accounts(bank_id)",
 )
 
+_SCHEMA_V7 = (
+    """CREATE TABLE currencies (
+        code TEXT PRIMARY KEY
+    )""",
+)
+_DEFAULT_CURRENCIES = ("UAH", "USD", "EUR")
+_LEGACY_CURRENCY_TABLES = (
+    "bond_instruments",
+    "holdings",
+    "scheduled_payments",
+    "actual_receipts",
+    "cash_accounts",
+    "opening_balances",
+    "cash_legs",
+    "monthly_control_balances",
+    "securities_imports",
+)
+
 
 def _backup_for_migration(db: sqlite3.Connection, path: str | Path) -> None:
     """Private, consistent SQLite backup before upgrading an existing database."""
@@ -183,7 +201,7 @@ def _backup_for_migration(db: sqlite3.Connection, path: str | Path) -> None:
     directory = root / "fin" / "backups"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     suffix = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
-    target = directory / f"fin-pre-v6-{suffix}-{uuid4().hex[:8]}.sqlite3"
+    target = directory / f"fin-pre-v7-{suffix}-{uuid4().hex[:8]}.sqlite3"
     fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
     os.close(fd)
     try:
@@ -195,11 +213,11 @@ def _backup_for_migration(db: sqlite3.Connection, path: str | Path) -> None:
 
 
 def _migrate(db: sqlite3.Connection) -> None:
-    """Atomically migrate versions 0–5 to 6; never discard historical data."""
+    """Atomically migrate versions 0–6 to 7; never discard historical data."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
         return
-    if version not in (0, 1, 2, 3, 4, 5):
+    if version not in (0, 1, 2, 3, 4, 5, 6):
         raise RuntimeError(f"Unsupported Fin database schema version: {version}")
     # Do not use executescript: it commits pending transactions implicitly.
     db.execute("BEGIN IMMEDIATE")
@@ -239,6 +257,17 @@ def _migrate(db: sqlite3.Connection) -> None:
                 db.execute(
                     "UPDATE cash_accounts SET bank_id=? WHERE id=?",
                     (bank_id, row["id"]),
+                )
+        if version < 7:
+            for sql in _SCHEMA_V7:
+                db.execute(sql)
+            for code in _DEFAULT_CURRENCIES:
+                db.execute("INSERT INTO currencies(code) VALUES (?)", (code,))
+            # Legacy currencies are never lost or reinterpreted.
+            for table in _LEGACY_CURRENCY_TABLES:
+                db.execute(
+                    f"INSERT OR IGNORE INTO currencies(code) "
+                    f"SELECT DISTINCT currency FROM {table} WHERE currency IS NOT NULL"
                 )
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         db.commit()
@@ -292,6 +321,31 @@ class SQLiteBankRepository:
 
     def schema_version(self) -> int:
         return self._db.execute("PRAGMA user_version").fetchone()[0]
+
+    def list_currencies(self) -> tuple[str, ...]:
+        """Finite, local catalog. Additional codes require explicit registration."""
+        rows = self._db.execute(
+            """SELECT code FROM currencies ORDER BY
+               CASE code WHEN 'UAH' THEN 0 WHEN 'USD' THEN 1
+                         WHEN 'EUR' THEN 2 ELSE 3 END, code"""
+        ).fetchall()
+        return tuple(row["code"] for row in rows)
+
+    def require_currency(self, code: str) -> None:
+        if self._db.execute("SELECT 1 FROM currencies WHERE code = ?", (code,)).fetchone():
+            return
+        raise ValueError(f"Currency {code!r} is not registered; add it in Money first")
+
+    def add_currency(self, code: str) -> None:
+        code = code.strip().upper()
+        # Reuse domain identifier validation without applying an FX assumption.
+        Money(Decimal("0"), code)
+        with self._db:
+            if self._db.execute(
+                "SELECT 1 FROM currencies WHERE code = ?", (code,)
+            ).fetchone():
+                raise ValueError("Currency is already registered")
+            self._db.execute("INSERT INTO currencies(code) VALUES (?)", (code,))
 
     def import_securities_entries(self, entries: tuple[SecuritiesEntry, ...]) -> int:
         """Idempotent atomic import. Raw PDF and depositor PII are never persisted."""
@@ -581,6 +635,7 @@ class SQLiteBankRepository:
             self._insert_bond_lot(lot)
 
     def _insert_bond_lot(self, lot: BondLot) -> None:
+        self.require_currency(lot.instrument.face_value.currency)
         instrument = lot.instrument
         self._db.execute(
             """INSERT INTO bond_instruments (isin, face_amount, currency, matures_on)
@@ -655,6 +710,7 @@ class SQLiteBankRepository:
             self._insert_deposit(deposit)
 
     def _insert_deposit(self, deposit: Deposit) -> None:
+        self.require_currency(deposit.principal.currency)
         self._db.execute(
             "INSERT INTO holdings (id, kind, currency) VALUES (?, 'deposit', ?)",
             (deposit.id, deposit.principal.currency),

@@ -45,6 +45,7 @@ from fin.web.import_preview import sign_preview, verify_preview
 
 _TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 _KINDS = {
+    "currency",
     "bank",
     "edit_bank",
     "securities_account",
@@ -163,7 +164,9 @@ def _scheduled_from_form(
 def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
     editing = kind.startswith("edit_")
     kind = kind.removeprefix("edit_")
-    if kind == "bank":
+    if kind == "currency":
+        repo.add_currency(_field(form, "code"))
+    elif kind == "bank":
         bank = Bank(
             _field(form, "id")
             if editing
@@ -481,6 +484,7 @@ def _backup_before_edit(path: Path) -> None:
 
 def _read_view(repo: SQLiteCashRepository, as_of: date) -> dict:
     accounts = repo.list_accounts()
+    currency_codes = repo.list_currencies()
     banks = repo.list_banks()
     securities_accounts = repo.list_securities_accounts()
     banks_by_id = {bank.id: bank for bank in banks}
@@ -683,6 +687,7 @@ def _read_view(repo: SQLiteCashRepository, as_of: date) -> dict:
     events = repo.list_cash_events()
     return {
         "accounts": accounts,
+        "currency_codes": currency_codes,
         "banks": banks,
         "securities_accounts": securities_accounts,
         "banks_by_id": banks_by_id,
@@ -759,6 +764,7 @@ def create_app(db_path: str | Path) -> FastAPI:
         if not db_path.is_file():
             data = {
                 "accounts": (),
+                "currency_codes": ("UAH", "USD", "EUR"),
                 "banks": (),
                 "securities_accounts": (),
                 "banks_by_id": {},
@@ -844,6 +850,7 @@ def create_app(db_path: str | Path) -> FastAPI:
         if missing:
             data = {
                 "accounts": (),
+                "currency_codes": ("UAH", "USD", "EUR"),
                 "banks": (),
                 "securities_accounts": (),
                 "banks_by_id": {},
@@ -1136,14 +1143,14 @@ def create_app(db_path: str | Path) -> FastAPI:
                 status_code=422,
             )
         as_of = request.query_params.get("as_of")
-        target = "/bank"
+        target = "/bank?area=money" if kind == "currency" else "/bank"
         if as_of:
             try:
                 date.fromisoformat(as_of)
             except ValueError:
                 pass
             else:
-                target += "?as_of=" + as_of
+                target += ("&" if "?" in target else "?") + "as_of=" + as_of
         return RedirectResponse(target, status_code=303)
 
     return app

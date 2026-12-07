@@ -213,6 +213,7 @@ class SQLiteCashRepository(SQLiteBankRepository):
         or manually reviewed correction, not by rewriting the opening snapshot.
         """
         with self._db:
+            self.require_currency(account.currency)
             snapshot = self.get_opening_snapshot()
             if snapshot is None:
                 if account.opened_on is not None:

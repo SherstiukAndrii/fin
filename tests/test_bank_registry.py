@@ -1,4 +1,4 @@
-"""Bank registry, multiple accounts and safe SQLite v5 -> v6 migration.
+"""Bank registry, multiple accounts and safe SQLite v5 -> v7 migration.
 
 Every name, amount, bank URL, and security identifier here is synthetic.
 """
@@ -92,7 +92,7 @@ def test_many_cash_accounts_same_bank_currency_and_securities_are_distinct(tmp_p
         with pytest.raises(ValueError, match="cash"):
             CashAccount("wrong", "Cash", "UAH", AccountKind.CASH, "fictional")
     with SQLiteCashRepository(path) as repo:
-        assert repo.schema_version() == SCHEMA_VERSION == 6
+        assert repo.schema_version() == SCHEMA_VERSION == 7
         assert repo.get_account("savings").bank_id == "fictional"
         assert repo.get_bank("fictional").website_url == "https://example.org"
 
@@ -234,7 +234,7 @@ def test_v5_migration_preserves_ledger_and_creates_private_backup(tmp_path, monk
             " ('u1','1000.25','UAH'),('u2','10.50','USD'),('hand','40','UAH')"
         )
     with SQLiteCashRepository(path) as repo:
-        assert repo.schema_version() == 6
+        assert repo.schema_version() == 7
         assert len(repo.list_banks()) == 1
         assert repo.get_account("u1").bank_id == repo.get_account("u2").bank_id
         assert repo.get_account("hand").bank_id is None
@@ -243,15 +243,15 @@ def test_v5_migration_preserves_ledger_and_creates_private_backup(tmp_path, monk
             "u2": money("10.50", "USD"),
             "hand": money("40"),
         }
-    saved = list((private / "fin" / "backups").glob("fin-pre-v6-*.sqlite3"))
+    saved = list((private / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))
     assert len(saved) == 1
     assert os.stat(saved[0]).st_mode & 0o077 == 0
     with sqlite3.connect(saved[0]) as backup:
         assert backup.execute("PRAGMA user_version").fetchone()[0] == 5
         assert backup.execute("SELECT COUNT(*) FROM opening_balances").fetchone()[0] == 3
     with SQLiteCashRepository(path) as repo:
-        assert repo.schema_version() == 6
-    assert len(list((private / "fin" / "backups").glob("fin-pre-v6-*.sqlite3"))) == 1
+        assert repo.schema_version() == 7
+    assert len(list((private / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))) == 1
 
 
 def test_bank_and_securities_deletion_requires_preview_and_no_linked_accounts(tmp_path):

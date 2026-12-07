@@ -46,6 +46,15 @@
   {%- endmacro %}
   {% macro prior(route,key,default='') -%}{{ form_values.get(key,default) if failed_form == route else default }}{%- endmacro %}
   {% macro chosen(route,key,choice,default='') -%}{% if (form_values.get(key,default) if failed_form == route else default) == choice %}selected{% endif %}{%- endmacro %}
+  {% macro currency_select(route, default='UAH') -%}
+    <label>Валюта
+      <select name="currency" required>
+        {% for code in currency_codes %}
+          <option value="{{ code }}" {{ chosen(route,'currency',code,default) }}>{{ code }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {%- endmacro %}
   {% macro payout_row(kind, day, amount, investment) -%}
     <div class="grid" data-schedule-row>
       <label>Выплата
@@ -189,6 +198,22 @@
       <span class="summary-period">На {{ as_of.strftime('%d.%m.%Y') }}</span></div>
       <p class="small">Банковские счета и наличные на руках учитываются отдельно.
         Плановые выплаты не изменяют реальные остатки.</p>
+
+      <section class="money-group" id="currency-catalog">
+        <p class="small">Валюты в справочнике: {{ currency_codes|join(', ') }}.
+          При добавлении счёта или вложения выбери существующий код.</p>
+        <details id="form-currency" {% if failed_form == 'currency' %}open{% endif %}>
+          <summary class="entrypoint">+ Добавить валюту</summary>
+          <form method="post" action="/bank/currency">{{ token() }}
+            <label>Код (например, GBP, PLN, BTC, USDT)
+              <input name="code" value="{{ prior('currency','code') }}"
+                     maxlength="16" pattern="[A-Za-z][A-Za-z0-9]{0,15}"
+                     autocomplete="off" required>
+            </label>
+            <button>Добавить валюту в справочник</button>
+          </form>
+        </details>
+      </section>
       <section class="money-group" id="bank-registry">
         <h3>Банки <span class="pill">{{ banks|length }}</span></h3>
         <p class="small">Один банк может иметь много денежных и депозитарных счетов.
@@ -270,7 +295,7 @@
                 <label>Название счёта
                   <input name="name" placeholder="Основной, накопительный, USD…" value="{{ prior('account','name') }}" required>
                 </label>
-                <label>Валюта<input name="currency" value="{{ prior('account','currency','UAH') }}" required></label>
+                {{ currency_select('account') }}
                 {% if opening %}
                   <label>Начать учёт нового счёта с даты
                     <input name="opened_on" type="date" value="{{ prior('account','opened_on',activation_default.isoformat()) }}" min="{{ (opening.as_of + one_day).isoformat() }}" required>
@@ -346,7 +371,7 @@
             <form method="post" action="/bank/cash">{{ token() }}
               <p class="small">Наличные можно учитывать без банка. Укажи валюту и, при желании, место хранения — название банка не требуется.</p>
               <div class="grid">
-                <label>Валюта<input name="currency" value="{{ prior('cash','currency','UAH') }}" required></label>
+                {{ currency_select('cash') }}
                 <label>Где хранятся (необязательно)
                   <input name="name" placeholder="На руках" value="{{ prior('cash','name') }}">
                 </label>
@@ -653,7 +678,7 @@
               </select>
             </label>
             <label>Если учреждения нет в списке<input name="custodian_other" value="{{ prior('bond','custodian_other') }}" placeholder="Например, Freedom24"></label>
-            <label>Валюта<input name="currency" value="{{ prior('bond','currency','UAH') }}" required></label>
+            {{ currency_select('bond') }}
             <label>Номинал 1 шт.<input name="face_value" value="{{ prior('bond','face_value') }}" required data-grouped inputmode="decimal"></label>
             <label>Количество<input type="text" name="quantity" min="1" value="{{ prior('bond','quantity') }}" required data-grouped inputmode="numeric"></label>
             <label>Покупка<input type="date" name="acquired_on" value="{{ prior('bond','acquired_on',today.isoformat()) }}" required></label>
@@ -701,7 +726,7 @@
               </select>
             </label>
             <label>Если банка нет в списке<input name="bank_other" value="{{ prior('deposit','bank_other') }}" placeholder="Название банка"></label>
-            <label>Валюта<input name="currency" value="{{ prior('deposit','currency','UAH') }}" required></label>
+            {{ currency_select('deposit') }}
             <label>Тело депозита<input name="principal" value="{{ prior('deposit','principal') }}" required data-grouped inputmode="decimal"></label>
             <label>Открыт<input name="opened_on" type="date" value="{{ prior('deposit','opened_on',today.isoformat()) }}" required></label>
             <label>Погашение<input name="matures_on" type="date" value="{{ prior('deposit','matures_on') }}" required></label>

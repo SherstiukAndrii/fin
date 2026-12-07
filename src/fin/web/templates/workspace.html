@@ -143,6 +143,7 @@
         {% if area == 'money' %}
           {{ action('+ Наличные', 'form-cash', 'accounts', 'primary' if not banks else 'subtle') }}
           {{ action('+ Банк', 'form-bank', 'accounts', 'subtle' if not banks else 'primary') }}
+          {{ action('+ Валюта', 'form-currency', 'currency-catalog', 'subtle') }}
           {% if banks %}
             {{ action('+ Денежный счёт', 'form-account', 'accounts', 'subtle') }}
             {{ action('+ Счёт ценных бумаг', 'form-securities-account', 'accounts', 'subtle') }}

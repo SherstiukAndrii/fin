@@ -171,3 +171,16 @@ The v6 SQLite upgrade is transactional and protected by a private,
 pre-upgrade copy. Historic financial amounts remain stored as decimal
 strings. Names and HTTPS bank links are metadata, never login credentials.
 Deletion protects linked accounts and requires explicit signed review.
+
+
+### Local currency registry (SQLite v7)
+
+Currency identifiers in persisted accounting records remain exact strings
+(uppercase alphanumeric codes, including extended crypto codes such as USDT).
+The domain `Money` value object checks identifier syntax, not database
+membership. At the persistence boundary, new accounts and investments require
+membership in the finite, user-expandable `currencies` registry. Existing
+non-default codes across the ledger are registered in the non-destructive
+migration; users may explicitly register more codes in Money. A new code
+never creates a balance, exchange rate or conversion. Changing an account's
+currency or deleting an in-use catalog code is unsupported.
