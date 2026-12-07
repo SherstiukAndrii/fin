@@ -265,10 +265,29 @@
   function invalidFormFields(form) {
     const messages = [];
     for (const field of [...form.elements]) {
-      if (!field.willValidate || field.checkValidity()) continue;
-      field.setAttribute("aria-invalid", "true");
+      if (!field.willValidate) continue;
       const label = field.closest("label")?.textContent?.trim().split("\n")[0] || field.name;
-      messages.push(label + ": " + field.validationMessage);
+      let linkError = "";
+      if (field.name === "website_url" || field.name === "cabinet_url") {
+        const raw = field.value.trim();
+        if (raw) {
+          try {
+            const candidate = raw.includes("://") ? raw : "https://" + raw;
+            const url = new URL(candidate);
+            if (field.value !== raw || raw.startsWith("//") || /\\s/.test(raw)
+              || url.protocol !== "https:" || !url.hostname.includes(".")
+              || url.username || url.password || url.hash
+              || (url.port !== "" && url.port !== "443")) {
+              throw new Error("Unsafe bank link");
+            }
+          } catch (_) {
+            linkError = "Укажи безопасный HTTPS-адрес или www.example.com";
+          }
+        }
+      }
+      if (field.checkValidity() && !linkError) continue;
+      field.setAttribute("aria-invalid", "true");
+      messages.push(label + ": " + (linkError || field.validationMessage));
     }
     return messages;
   }
