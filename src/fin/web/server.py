@@ -232,7 +232,13 @@ def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
             repo.add_securities_account(account)
     elif kind in {"account", "cash"}:
         account_kind = AccountKind.CASH if kind == "cash" else AccountKind(_field(form, "kind"))
-        if kind == "account" and not editing and not _field(form, "bank_id", optional=True):
+        if (
+            kind == "account"
+            and not editing
+            and "bank_id" in form
+            and not _field(form, "bank_id", optional=True)
+        ):
+            # Older API clients omit bank_id; new browser forms always send it.
             raise ValueError("Выбери банк: новый банковский счёт нельзя создать без банка")
         if kind == "cash" and _field(form, "kind", optional=True) not in {"", "cash"}:
             raise ValueError("Наличные добавляются отдельно от банковских счетов")
@@ -542,9 +548,12 @@ def _backup_before_edit(path: Path) -> None:
 
     base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
     directory = base / "fin" / "backups"
-    directory.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(directory, 0o700)
     name = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     destination = directory / f"fin-before-edit-{name}-{uuid4().hex[:8]}.sqlite3"
+    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+    os.close(fd)
     try:
         with closing(sqlite3.connect(path)) as original:
             with closing(sqlite3.connect(destination)) as backup:

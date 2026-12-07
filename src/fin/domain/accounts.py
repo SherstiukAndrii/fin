@@ -63,10 +63,12 @@ def _web_link(value: str | None) -> str | None:
 
 def _iban(value: str | None) -> str | None:
     """Normalized ISO 13616 IBAN; optional metadata, never a money balance."""
-    if value is None or not value.strip():
+    if value is None:
         return None
     if not isinstance(value, str):
         raise ValueError("IBAN must be text")
+    if not value.strip():
+        return None
     code = "".join(value.split()).upper()
     if not (15 <= len(code) <= 34 and re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]+", code)):
         raise ValueError("IBAN must be 15 to 34 letters/digits with a country and check digits")

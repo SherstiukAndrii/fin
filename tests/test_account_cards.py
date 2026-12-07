@@ -67,7 +67,10 @@ def test_iban_validation_and_link_normalization():
         CashAccount("a", "Account", "UAH", AccountKind.BANK, iban="UA00INVALID")
 
 
-def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_path):
+def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
     path = tmp_path / "fictional-ui.sqlite3"
     with SQLiteCashRepository(path) as repo:
         repo.add_bank(Bank("b", "Demo Bank"))
@@ -122,6 +125,9 @@ def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_pa
         assert repo.get_opening_snapshot().balances[0].amount.amount == Decimal("100")
         assert len(repo.list_cash_events()) == 1
         assert len(repo.list_cards()) == 1
+    backups = list((tmp_path / "private" / "fin" / "backups").glob("fin-before-edit-*.sqlite3"))
+    assert len(backups) == 2  # one for each attempted submit, even the rejected stale request
+    assert all(path.stat().st_mode & 0o077 == 0 for path in backups)
 
 
 def test_bank_links_are_normalized_and_multiple_errors_are_displayed(tmp_path):

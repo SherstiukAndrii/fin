@@ -259,7 +259,7 @@ def test_bank_and_securities_deletion_requires_preview_and_no_linked_accounts(tm
         repo.add_bank(Bank("f", "Imaginary Bank"))
         repo.add_account(CashAccount("usd", "USD", "USD", AccountKind.BANK, "f"))
         repo.add_securities_account(SecuritiesAccount("custody", "f", "Custody"))
-        with pytest.raises(ValueError, match="перенеси счета"):
+        with pytest.raises(ValueError, match="удали счета"):
             repo.plan_delete("bank", "f")
         with pytest.raises(ValueError, match="Bank"):
             repo.add_bank(Bank("another", "Imaginary Bank"))

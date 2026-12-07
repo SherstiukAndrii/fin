@@ -264,7 +264,7 @@ def test_setup_uses_real_prerequisites_instead_of_broken_action_buttons(tmp_path
                     (OpeningBalance("bank", amount("100")),),
                 )
             )
-        after = client.get("/bank?area=money&as_of=2028-02-15")
+        after = client.get("/bank?area=money&target=bank:demo&as_of=2028-02-15")
         assert 'data-form-id="form-account"' in after.text
         assert 'data-form-id="form-cash"' in after.text
         assert 'data-form-id="form-securities-account"' in after.text

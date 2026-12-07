@@ -332,7 +332,7 @@
             {% endif %}
             <div class="detail-value">{% if selected_account.id in balances %}{{ balances[selected_account.id].amount|amount }}{% else %}—{% endif %}<small>{{ selected_account.currency }}</small></div>
             <p class="detail-footnote">Фактический остаток на выбранную дату, без будущих выплат.
-              Для изменения укажи фактическую сумму — Fin запишет разницу отдельной операцией. Начальный снимок не меняется.</p>
+              Новые счета активируются с нуля. Для изменения укажи фактическую сумму — Fin запишет разницу отдельной операцией. Начальный снимок не меняется.</p>
             {% if selected_account.iban %}
               <dl class="facts"><div><dt>IBAN</dt><dd>{{ selected_account.iban }}</dd></div></dl>
             {% endif %}
