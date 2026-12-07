@@ -274,7 +274,7 @@
           try {
             const candidate = raw.includes("://") ? raw : "https://" + raw;
             const url = new URL(candidate);
-            if (field.value !== raw || raw.startsWith("//") || /\\s/.test(raw)
+            if (field.value !== raw || raw.startsWith("//") || /\s/.test(raw)
               || url.protocol !== "https:" || !url.hostname.includes(".")
               || url.username || url.password || url.hash
               || (url.port !== "" && url.port !== "443")) {
