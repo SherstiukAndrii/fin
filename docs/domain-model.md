@@ -184,3 +184,6 @@ non-default codes across the ledger are registered in the non-destructive
 migration; users may explicitly register more codes in Money. A new code
 never creates a balance, exchange rate or conversion. Changing an account's
 currency or deleting an in-use catalog code is unsupported.
+
+Statement imports with a stated nominal currency are also checked against the
+catalog before confirmation; a new code must be registered explicitly.

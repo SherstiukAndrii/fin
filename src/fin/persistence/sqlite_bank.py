@@ -362,6 +362,8 @@ class SQLiteBankRepository:
                 if old is not None:
                     continue
                 nominal = entry.nominal_per_unit
+                if nominal is not None:
+                    self.require_currency(nominal.currency)
                 if entry.kind == "closing":
                     existing = self._db.execute(
                         """SELECT quantity, nominal_per_unit, currency

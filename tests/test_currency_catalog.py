@@ -1,6 +1,7 @@
 """Finite user-expandable currency catalog; synthetic data only."""
 
 import sqlite3
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from fin.domain.accounts import AccountKind, CashAccount
 from fin.domain.money import Money
+from fin.domain.securities_import import SecuritiesEntry
 from fin.persistence import SCHEMA_VERSION, SQLiteCashRepository
 from fin.persistence.sqlite_bank import (
     _SCHEMA,
@@ -43,7 +45,7 @@ def test_catalog_is_used_in_all_new_currency_forms_and_post_validation(tmp_path)
     path = tmp_path / "invented.sqlite3"
     with SQLiteCashRepository(path):
         pass
-    with TestClient(create_app(path)) as client:
+    with TestClient(create_app(path), base_url="http://localhost") as client:
         token = client.app.state.csrf_token
         assert (
             client.post(
@@ -117,3 +119,25 @@ def test_migrate_v6_registers_legacy_codes_without_changing_money(tmp_path, monk
     with SQLiteCashRepository(path) as repo:
         assert repo.list_currencies() == ("UAH", "USD", "EUR", "GBP")
     assert len(list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v7-*.sqlite3"))) == 1
+
+
+
+def test_securities_import_does_not_bypass_catalog(tmp_path):
+    path = tmp_path / "fictional-import.sqlite3"
+    entry = SecuritiesEntry(
+        "a" * 64,
+        "b" * 64,
+        "Fictional Depositary",
+        "UA1234567890",
+        date(2028, 1, 1),
+        "closing",
+        2,
+        Money(Decimal("100"), "PLN"),
+    )
+    with SQLiteCashRepository(path) as repo:
+        with pytest.raises(ValueError, match="not registered"):
+            repo.import_securities_entries((entry,))
+        assert repo.list_securities_entries() == ()
+        repo.add_currency("PLN")
+        assert repo.import_securities_entries((entry,)) == 1
+        assert repo.list_securities_entries() == (entry,)
