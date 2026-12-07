@@ -67,9 +67,7 @@ def test_iban_validation_and_link_normalization():
         CashAccount("a", "Account", "UAH", AccountKind.BANK, iban="UA00INVALID")
 
 
-def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(
-    tmp_path, monkeypatch
-):
+def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
     path = tmp_path / "fictional-ui.sqlite3"
     with SQLiteCashRepository(path) as repo:
