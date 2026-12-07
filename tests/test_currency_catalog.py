@@ -58,17 +58,23 @@ def test_catalog_is_used_in_all_new_currency_forms_and_post_validation(tmp_path)
             follow_redirects=False,
         )
         assert bad.status_code == 422
-        assert client.post(
-            "/bank/currency",
-            data={"csrf": token, "code": "pln"},
-            follow_redirects=False,
-        ).status_code == 303
+        assert (
+            client.post(
+                "/bank/currency",
+                data={"csrf": token, "code": "pln"},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
         assert 'value="PLN"' in client.get("/bank/forms").text
-        assert client.post(
-            "/bank/cash",
-            data={"csrf": token, "currency": "PLN"},
-            follow_redirects=False,
-        ).status_code == 303
+        assert (
+            client.post(
+                "/bank/cash",
+                data={"csrf": token, "currency": "PLN"},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
     with SQLiteCashRepository(path) as repo:
         assert len(repo.list_accounts()) == 1
         assert repo.list_accounts()[0].currency == "PLN"

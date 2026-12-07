@@ -341,9 +341,7 @@ class SQLiteBankRepository:
         # Reuse domain identifier validation without applying an FX assumption.
         Money(Decimal("0"), code)
         with self._db:
-            if self._db.execute(
-                "SELECT 1 FROM currencies WHERE code = ?", (code,)
-            ).fetchone():
+            if self._db.execute("SELECT 1 FROM currencies WHERE code = ?", (code,)).fetchone():
                 raise ValueError("Currency is already registered")
             self._db.execute("INSERT INTO currencies(code) VALUES (?)", (code,))
 
