@@ -205,8 +205,9 @@
         <details id="form-currency" {% if failed_form == 'currency' %}open{% endif %}>
           <summary class="entrypoint">+ Добавить валюту</summary>
           <form method="post" action="/bank/currency">{{ token() }}
-            <label>Код (например, GBP, PLN, BTC, USDT)
-              <input name="code" value="{{ prior('currency','code') }}"
+            <p class="small" id="currency-code-help">От 1 до 16 символов: первая — латинская буква A–Z, далее латинские буквы и цифры. Пробелы и ₴/$ не допускаются. Примеры: GBP, PLN, BTC, USDT.</p>
+            <label>Код валюты (например, GBP, PLN, BTC, USDT)
+              <input aria-describedby="currency-code-help" name="code" value="{{ prior('currency','code') }}"
                      maxlength="16" pattern="[A-Za-z][A-Za-z0-9]{0,15}"
                      autocomplete="off" required>
             </label>
@@ -226,9 +227,9 @@
                 <input type="hidden" name="id" value="{{ bank.id }}">
                 <label>Название банка<input name="name" value="{{ bank.name }}" required></label>
                 <label>Официальный сайт (HTTPS)
-                  <input type="url" name="website_url" value="{{ bank.website_url or '' }}" placeholder="https://example.org"></label>
+                  <input type="text" inputmode="url" name="website_url" value="{{ bank.website_url or '' }}" placeholder="https://example.org"></label>
                 <label>Личный кабинет (HTTPS)
-                  <input type="url" name="cabinet_url" value="{{ bank.cabinet_url or '' }}" placeholder="https://bank.example.org"></label>
+                  <input type="text" inputmode="url" name="cabinet_url" value="{{ bank.cabinet_url or '' }}" placeholder="https://bank.example.org"></label>
                 <button class="mini">Сохранить банк</button>
               </form>
             </details>
@@ -241,9 +242,9 @@
             <div class="grid">
               <label>Название банка<input name="name" value="{{ prior('bank','name') }}" required></label>
               <label>Официальный сайт (HTTPS)
-                <input type="url" name="website_url" value="{{ prior('bank','website_url') }}"></label>
+                <input type="text" inputmode="url" name="website_url" value="{{ prior('bank','website_url') }}"></label>
               <label>Личный кабинет (HTTPS)
-                <input type="url" name="cabinet_url" value="{{ prior('bank','cabinet_url') }}"></label>
+                <input type="text" inputmode="url" name="cabinet_url" value="{{ prior('bank','cabinet_url') }}"></label>
             </div>
             <button>Добавить банк</button>
           </form>
@@ -269,13 +270,12 @@
                 <input type="hidden" name="currency" value="{{ a.currency }}">
                 <input type="hidden" name="kind" value="bank">
                 <label>Название счёта<input name="name" value="{{ a.name }}" required></label>
-                <label>Банк<select name="bank_id">
-                  <option value="">Без привязки (старые записи)</option>
-                  {% for bank in banks %}
-                    <option value="{{ bank.id }}" {% if a.bank_id == bank.id %}selected{% endif %}>{{ bank.name }}</option>
-                  {% endfor %}
-                </select></label>
-                <button class="mini">Сохранить</button>
+                <label>Банк (зафиксирован при создании)
+                  <input value="{{ banks_by_id[a.bank_id].name if a.bank_id in banks_by_id else 'Исторический счёт без банка' }}"
+                         disabled title="Перенос счёта между банками невозможен. Создай другой счёт и переведи деньги."></label>
+                <p class="small">Банк нельзя изменить. Для другого банка создай новый счёт, затем отдельный перевод.</p>
+                <label>IBAN (необязательно)<input name="iban" value="{{ a.iban or '' }}" placeholder="UA…" autocomplete="off"></label>
+                <button class="mini">Сохранить реквизиты</button>
               </form></details>
               {{ delete_action('account', a.id, 'Удалить счёт') }}
             </td>
@@ -296,6 +296,7 @@
                   <input name="name" placeholder="Основной, накопительный, USD…" value="{{ prior('account','name') }}" required>
                 </label>
                 {{ currency_select('account') }}
+                <label>IBAN (необязательно)<input name="iban" value="{{ prior('account','iban') }}" placeholder="UA…" autocomplete="off"></label>
                 {% if opening %}
                   <label>Начать учёт нового счёта с даты
                     <input name="opened_on" type="date" value="{{ prior('account','opened_on',activation_default.isoformat()) }}" min="{{ (opening.as_of + one_day).isoformat() }}" required>
@@ -320,13 +321,12 @@
               <details><summary>Редактировать</summary>
                 <form method="post" action="/bank/edit_securities_account">{{ token() }}
                   <input type="hidden" name="id" value="{{ item.id }}">
-                  <label>Банк<select name="bank_id" required>
-                    {% for bank in banks %}
-                      <option value="{{ bank.id }}" {% if bank.id == item.bank_id %}selected{% endif %}>{{ bank.name }}</option>
-                    {% endfor %}
-                  </select></label>
-                  <label>Название<input name="name" value="{{ item.name }}" required></label>
-                  <button class="mini">Сохранить</button>
+                  <label>Банк (зафиксирован при создании)
+                    <input value="{{ banks_by_id[item.bank_id].name }}" disabled
+                           title="Перенос счёта ЦБ между банками невозможен."></label>
+                  <label>Название счёта ценных бумаг<input name="name" value="{{ item.name }}" required></label>
+                  <label>IBAN (если есть)<input name="iban" value="{{ item.iban or '' }}" autocomplete="off"></label>
+                  <button class="mini">Сохранить реквизиты ЦБ</button>
                 </form>
               </details>
               {{ delete_action('securities_account', item.id, 'Удалить счёт ценных бумаг') }}
@@ -342,7 +342,57 @@
                   {% endfor %}
                 </select></label>
                 <label>Название счёта<input name="name" value="{{ prior('securities_account','name') }}" required placeholder="Депозитарный счёт"></label>
+                <label>IBAN (если есть)<input name="iban" value="{{ prior('securities_account','iban') }}" autocomplete="off"></label>
                 <button>Добавить счёт ценных бумаг</button>
+              </form>
+            </details>
+          {% endif %}
+        </div>
+        <div class="money-group" id="bank-cards">
+          <h3>Карты <span class="pill">{{ cards|length }}</span></h3>
+          <p class="small">Карта относится к денежному банковскому счёту, а не создаёт отдельный баланс. Храним только последние четыре цифры, без полного номера и CVV.</p>
+          {% for card in cards %}
+            <div class="record-row">
+              <strong>{{ card.name }}</strong>
+              <small>{{ card.provider }} · •••• {{ card.last_four }} · {{ account_labels[card.account_id] }}</small>
+              <details><summary>Изменить карту</summary>
+                <form method="post" action="/bank/edit_card">{{ token() }}
+                  <input type="hidden" name="id" value="{{ card.id }}">
+                  <label>Счёт (неизменяемый)<input disabled value="{{ account_labels[card.account_id] }}"></label>
+                  <label>Название карты<input name="name" value="{{ card.name }}" required></label>
+                  <label>Платёжная система<select name="provider">
+                    {% for provider in ('Visa','Mastercard','Prostir','Amex','Other') %}
+                    <option value="{{ provider }}" {% if card.provider == provider %}selected{% endif %}>{{ provider }}</option>
+                    {% endfor %}
+                  </select></label>
+                  <label>Последние четыре цифры<input name="last_four" value="{{ card.last_four }}" inputmode="numeric"
+                    maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
+                  <button class="mini">Сохранить карту</button>
+                </form>
+              </details>
+              {{ delete_action('card', card.id, 'Удалить карту') }}
+            </div>
+          {% endfor %}
+          {% if bank_accounts %}
+            <details id="form-card" {% if failed_form == 'card' %}open{% endif %}>
+              <summary class="entrypoint">+ Добавить карту</summary>
+              <form method="post" action="/bank/card">{{ token() }}
+                <label>Денежный счёт<select name="account_id" required>
+                  {% for a in bank_accounts if a.bank_id in banks_by_id %}
+                  <option value="{{ a.id }}" data-bank-id="{{ a.bank_id }}"
+                    {{ chosen('card','account_id',a.id) }}>{{ account_labels[a.id] }}</option>
+                  {% endfor %}
+                </select></label>
+                <label>Название карты<input name="name" value="{{ prior('card','name') }}" placeholder="Виртуальная, основная…" required></label>
+                <label>Платёжная система<select name="provider">
+                  {% for provider in ('Visa','Mastercard','Prostir','Amex','Other') %}
+                    <option value="{{ provider }}" {{ chosen('card','provider',provider,'Visa') }}>{{ provider }}</option>
+                  {% endfor %}
+                </select></label>
+                <label>Последние четыре цифры (полный номер не хранится)
+                  <input name="last_four" value="{{ prior('card','last_four') }}" inputmode="numeric"
+                    maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
+                <button>Добавить карту к счёту</button>
               </form>
             </details>
           {% endif %}
@@ -386,7 +436,7 @@
           </details>
         </div>
       </div>
-      <p class="small">Валюты не суммируются без курса обмена.</p>
+      <p class="small">Валюты не суммируются без курса обмена. Банковские карты не создают отдельных остатков.</p>
       {% if not opening %}
       <div class="banner">Добавь банковский счёт или наличные на руках (без банка), затем зафиксируй начальные суммы на выбранную дату.</div>
       {% if accounts %}
@@ -848,6 +898,31 @@
           <p class="small">Фактическая сумма может быть меньше, больше или поступить частями независимо от плана; отклонение показывается в таблице. После записи нажми «Зачислить на», чтобы обновить реальные остатки.</p>
         </form>
       </details>{% endif %}
+    </section>
+
+    <section class="card" id="balance-adjustments">
+      <div class="section-heading"><h2>Установить фактический остаток</h2></div>
+      <p class="small">Укажи фактическую сумму — Fin запишет только разницу как датированную корректировку. Исходный снимок и прежние операции останутся неизменными. Для переводов используй отдельную операцию.</p>
+      {% if opening %}
+        {% for a in accounts if a.id in balances %}
+          <details id="adjust-{{ a.id }}">
+            <summary>{{ account_labels[a.id] }}</summary>
+            <form method="post" action="/bank/adjust_balance">{{ token() }}
+              <input type="hidden" name="id" value="{{ a.id }}">
+              <input type="hidden" name="baseline" value="{{ balances[a.id].amount }}">
+              <label>Дата сверки<input type="date" name="effective_on"
+                min="{{ (opening.as_of + one_day).isoformat() }}"
+                value="{{ prior('adjust_balance','effective_on',as_of.isoformat()) }}" required></label>
+              <label>Фактически имеется ({{ a.currency }})
+                <input name="observed" value="{{ prior('adjust_balance','observed',balances[a.id].amount|string) }}"
+                  data-grouped inputmode="decimal" required></label>
+              <label>Причина расхождения<input name="reason"
+                value="{{ prior('adjust_balance','reason') }}" placeholder="Сверка остатка" required></label>
+              <button>Сохранить разницу как корректировку</button>
+            </form>
+          </details>
+        {% endfor %}
+      {% endif %}
     </section>
 
     <section class="card" id="events"><div class="section-heading">

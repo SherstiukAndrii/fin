@@ -102,7 +102,7 @@ def test_money_master_detail_separates_bank_and_cash(browser):
     assert "НАЛИЧНЫЕ" in page.text
     assert "Imaginary Bank" in page.text
     assert "Pocket money" in page.text
-    assert "Выбери запись слева" in page.text
+    assert "ОБЗОР СЧЕТОВ И КАРТ" in page.text
     assert 'id="object-search"' in page.text
     assert 'data-form-id="form-account"' not in page.text
     assert 'data-form-id="form-cash"' in page.text

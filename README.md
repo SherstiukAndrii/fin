@@ -470,3 +470,16 @@ Bank ownership cannot be changed in the account editor. The local database is
 upgraded additively to v8 with a private pre-migration backup. Bare bank domains
 such as `www.example.org` are normalized to HTTPS, while unsafe URL schemes
 are rejected.
+
+### Daily Money workflows
+
+The Money toolbar focuses on adding physical cash or a bank. A bank's inspector
+provides contextual creation of monetary accounts, custody accounts and payment
+cards; cards cannot be added until that bank has a monetary account. Initial
+snapshot and currency maintenance are secondary actions. To correct a current
+balance, **Set balance** compares the observed amount with the dated ledger and
+posts only the difference as a correction event with a required explanation and
+stale-state guard. It does not silently rewrite the opening snapshot or count a
+reconciliation as income. Bank links accept bare domains (normalized to HTTPS)
+while rejecting unsafe schemes. Form errors appear together inside the existing
+dialog, not as transient single-error toasts.

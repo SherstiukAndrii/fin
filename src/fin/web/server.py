@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fin.domain.accounts import (
     AccountKind,
     Bank,
+    BankCard,
     CashAccount,
     CashEvent,
     CashEventKind,
@@ -48,6 +49,9 @@ _KINDS = {
     "currency",
     "bank",
     "edit_bank",
+    "card",
+    "edit_card",
+    "adjust_balance",
     "securities_account",
     "edit_securities_account",
     "account",
@@ -167,25 +171,60 @@ def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
     if kind == "currency":
         repo.add_currency(_field(form, "code"))
     elif kind == "bank":
+        name = _field(form, "name", optional=True)
+        errors = []
+        if not name:
+            errors.append("Название банка: укажи название.")
+        links = {}
+        for field, label in (
+            ("website_url", "Официальный сайт"),
+            ("cabinet_url", "Личный кабинет"),
+        ):
+            value = _field(form, field, optional=True) or None
+            try:
+                candidate = Bank("validation", "Valid Bank", **{field: value})
+                links[field] = getattr(candidate, field)
+            except ValueError:
+                errors.append(f"{label}: укажи безопасный HTTPS-адрес или www.example.com.")
+        if errors:
+            raise ValueError("\n".join(errors))
         bank = Bank(
             _field(form, "id")
             if editing
             else (_field(form, "id", optional=True) or _new_id("bank")),
-            _field(form, "name"),
-            _field(form, "website_url", optional=True) or None,
-            _field(form, "cabinet_url", optional=True) or None,
+            name,
+            links["website_url"],
+            links["cabinet_url"],
         )
         if editing:
             repo.update_bank(bank)
         else:
             repo.add_bank(bank)
+    elif kind == "card":
+        old = repo.get_card(_field(form, "id")) if editing else None
+        card = BankCard(
+            _field(form, "id") if editing else _new_id("card"),
+            old.account_id if old is not None else _field(form, "account_id"),
+            _field(form, "name"),
+            _field(form, "provider"),
+            _field(form, "last_four"),
+        )
+        if editing:
+            repo.update_card(card)
+        else:
+            repo.add_card(card)
     elif kind == "securities_account":
-        account = SecuritiesAccount(
+        identifier = (
             _field(form, "id")
             if editing
-            else (_field(form, "id", optional=True) or _new_id("securities")),
-            _field(form, "bank_id"),
+            else (_field(form, "id", optional=True) or _new_id("securities"))
+        )
+        old = repo.get_securities_account(identifier) if editing else None
+        account = SecuritiesAccount(
+            identifier,
+            old.bank_id if old is not None else _field(form, "bank_id"),
             _field(form, "name"),
+            _field(form, "iban", optional=True) or None,
         )
         if editing:
             repo.update_securities_account(account)
@@ -193,6 +232,8 @@ def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
             repo.add_securities_account(account)
     elif kind in {"account", "cash"}:
         account_kind = AccountKind.CASH if kind == "cash" else AccountKind(_field(form, "kind"))
+        if kind == "account" and not editing and not _field(form, "bank_id", optional=True):
+            raise ValueError("Выбери банк: новый банковский счёт нельзя создать без банка")
         if kind == "cash" and _field(form, "kind", optional=True) not in {"", "cash"}:
             raise ValueError("Наличные добавляются отдельно от банковских счетов")
         if account_kind == AccountKind.CASH and _field(form, "bank_id", optional=True):
@@ -221,11 +262,40 @@ def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
             )
             if not editing
             else None,
+            _field(form, "iban", optional=True) or None,
         )
         if editing:
             repo.update_account(account)
         else:
             repo.add_account(account)
+    elif kind == "adjust_balance":
+        identifier = _field(form, "id")
+        account = repo.get_account(identifier)
+        if account is None:
+            raise ValueError("Счёт или наличные не найдены")
+        on = _date(form, "effective_on")
+        snapshot = repo.get_opening_snapshot()
+        if snapshot is None or on <= snapshot.as_of:
+            raise ValueError("Остаток можно изменить только после даты начального снимка")
+        current = repo.balances_on(on).get(identifier)
+        if current is None:
+            raise ValueError("Счёт ещё не активен на эту дату")
+        if _decimal(form, "baseline") != current.amount:
+            raise ValueError("Остаток уже изменился. Открой форму заново, чтобы не дублировать данные")
+        observed = _decimal(form, "observed")
+        difference = observed - current.amount
+        if difference == 0:
+            raise ValueError("Фактическая сумма совпадает с расчётной. Корректировка не нужна")
+        note = _field(form, "reason")
+        repo.add_cash_event(
+            CashEvent(
+                _new_id("balance_adjustment"),
+                on,
+                CashEventKind.CORRECTION,
+                (CashLeg(identifier, Money(difference, account.currency)),),
+                note=f"Сверка фактического остатка: {note}",
+            )
+        )
     elif kind == "opening":
         opening_existing = repo.get_opening_snapshot() if editing else None
         accounts = (
@@ -484,6 +554,7 @@ def _backup_before_edit(path: Path) -> None:
 
 def _read_view(repo: SQLiteCashRepository, as_of: date) -> dict:
     accounts = repo.list_accounts()
+    cards = repo.list_cards()
     currency_codes = repo.list_currencies()
     banks = repo.list_banks()
     securities_accounts = repo.list_securities_accounts()
@@ -687,6 +758,7 @@ def _read_view(repo: SQLiteCashRepository, as_of: date) -> dict:
     events = repo.list_cash_events()
     return {
         "accounts": accounts,
+        "cards": cards,
         "currency_codes": currency_codes,
         "banks": banks,
         "securities_accounts": securities_accounts,
@@ -764,6 +836,7 @@ def create_app(db_path: str | Path) -> FastAPI:
         if not db_path.is_file():
             data = {
                 "accounts": (),
+                "cards": (),
                 "currency_codes": ("UAH", "USD", "EUR"),
                 "banks": (),
                 "securities_accounts": (),
@@ -850,6 +923,7 @@ def create_app(db_path: str | Path) -> FastAPI:
         if missing:
             data = {
                 "accounts": (),
+                "cards": (),
                 "currency_codes": ("UAH", "USD", "EUR"),
                 "banks": (),
                 "securities_accounts": (),
@@ -1032,6 +1106,7 @@ def create_app(db_path: str | Path) -> FastAPI:
             with SQLiteCashRepository(db_path) as repo:
                 repo.delete_with_plan(kind, identifier, digest)
             anchors = {
+                "card": "accounts",
                 "account": "accounts",
                 "cash": "accounts",
                 "opening": "accounts",
@@ -1113,7 +1188,7 @@ def create_app(db_path: str | Path) -> FastAPI:
         if not db_path.is_file():
             return HTMLResponse("Initialize the database first: fin db init", status_code=409)
         try:
-            if kind.startswith("edit_"):
+            if kind.startswith("edit_") or kind == "adjust_balance":
                 _backup_before_edit(db_path)
             with SQLiteCashRepository(db_path) as repo:
                 _submit(repo, kind, form)

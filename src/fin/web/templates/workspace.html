@@ -143,18 +143,20 @@
         {% if area == 'money' %}
           {{ action('+ Наличные', 'form-cash', 'accounts', 'primary' if not banks else 'subtle') }}
           {{ action('+ Банк', 'form-bank', 'accounts', 'subtle' if not banks else 'primary') }}
-          {{ action('+ Валюта', 'form-currency', 'currency-catalog', 'subtle') }}
-          {% if banks %}
-            {{ action('+ Денежный счёт', 'form-account', 'accounts', 'subtle') }}
-            {{ action('+ Счёт ценных бумаг', 'form-securities-account', 'accounts', 'subtle') }}
-          {% endif %}
-          {% if not opening %}
-            {% if accounts %}{{ action('Начальные остатки', 'form-opening', 'accounts', 'subtle') }}{% endif %}
-          {% else %}
-            <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#accounts"
-               data-edit-action="/bank/edit_opening">Исправить начальные остатки</a>
-            {{ remove('opening', '1', 'accounts') }}
-          {% endif %}
+          <details class="advanced-money">
+            <summary>Настройки учёта</summary>
+            <div class="secondary-controls">
+              {{ action('+ Валюта', 'form-currency', 'currency-catalog', 'subtle') }}
+              {% if not opening %}
+                {% if accounts %}{{ action('Задать начальные остатки', 'form-opening', 'accounts', 'subtle') }}{% endif %}
+              {% else %}
+                <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#accounts"
+                   data-edit-action="/bank/edit_opening"
+                   title="Исправить первоначальный снимок; для изменения текущих денег выбери «Установить остаток»">Изменить начальный снимок</a>
+                {{ remove('opening', '1', 'accounts') }}
+              {% endif %}
+            </div>
+          </details>
         {% elif area == 'assets' %}
           {{ action('+ ОВГЗ', 'form-bond', 'holdings') }}
           {{ action('+ Депозит', 'form-deposit', 'holdings', 'subtle') }}
@@ -264,10 +266,25 @@
             <p class="detail-footnote">Внутри банка могут быть гривневые, валютные и депозитарные счета.
               Деньги считаются отдельно по каждому денежному счёту.</p>
             <div class="inspector-actions">
-              <a class="action primary" href="/bank/forms?as_of={{ as_of.isoformat() }}#accounts"
-                data-edit-action="/bank/edit_bank" data-record-id="{{ selected_bank.id }}">Изменить банк и ссылки</a>
-              {{ remove('bank', selected_bank.id, 'accounts') }}
+              <a class="action primary" href="/bank/forms?as_of={{ as_of.isoformat() }}#bank-accounts"
+                 data-form-id="form-account" data-prefill-bank="{{ selected_bank.id }}">+ Денежный счёт</a>
+              <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#securities-accounts"
+                 data-form-id="form-securities-account" data-prefill-bank="{{ selected_bank.id }}">+ Счёт ЦБ</a>
+              {% if bank_accounts|selectattr('bank_id', 'equalto', selected_bank.id)|list %}
+                <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#bank-cards"
+                   data-form-id="form-card" data-prefill-bank="{{ selected_bank.id }}">+ Карта</a>
+              {% else %}
+                <span class="action disabled-action" title="Сначала создай денежный счёт в этом банке" aria-disabled="true">+ Карта</span>
+              {% endif %}
             </div>
+            <details class="secondary-actions">
+              <summary>Настройки банка</summary>
+              <div class="secondary-controls">
+                <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#accounts"
+                  data-edit-action="/bank/edit_bank" data-record-id="{{ selected_bank.id }}">Изменить банк и ссылки</a>
+                {{ remove('bank', selected_bank.id, 'accounts') }}
+              </div>
+            </details>
             <h3>Официальные ссылки</h3>
             <div class="external-links">
               {% if selected_bank.website_url %}<a href="{{ selected_bank.website_url }}" target="_blank" rel="noopener noreferrer">Сайт банка ↗</a>{% endif %}
@@ -276,10 +293,12 @@
                 <p class="placeholder">Ссылки ещё не добавлены.</p>
               {% endif %}
             </div>
-            <h3>Счета банка</h3>
+            <h3>Счета и карты банка</h3>
             {% for account in bank_accounts if account.bank_id == selected_bank.id %}
               <a class="detail-list-row" href="/bank?area=money&target={{ account.id|urlencode }}&as_of={{ as_of.isoformat() }}">
-                {{ account.name }} <span>{{ account.currency }} · денежный</span><span aria-hidden="true">›</span>
+                {{ account.name }} <span>{{ account.currency }} · денежный
+                  {% for card in cards if card.account_id == account.id %} · {{ card.provider }} •••• {{ card.last_four }}{% endfor %}
+                </span><span aria-hidden="true">›</span>
               </a>
             {% endfor %}
             {% for account in securities_accounts if account.bank_id == selected_bank.id %}
@@ -293,6 +312,9 @@
             <p>{{ banks_by_id[selected_securities_account.bank_id].name }}</p>
             <p class="detail-footnote">Счёт хранения ценных бумаг не увеличивает денежные остатки.
               Сами ОВГЗ остаются во вкладке «Портфель».</p>
+            {% if selected_securities_account.iban %}
+              <dl class="facts"><div><dt>IBAN</dt><dd>{{ selected_securities_account.iban }}</dd></div></dl>
+            {% endif %}
             <div class="inspector-actions">
               <a class="action primary" href="/bank/forms?as_of={{ as_of.isoformat() }}#accounts"
                 data-edit-action="/bank/edit_securities_account"
@@ -310,7 +332,26 @@
             {% endif %}
             <div class="detail-value">{% if selected_account.id in balances %}{{ balances[selected_account.id].amount|amount }}{% else %}—{% endif %}<small>{{ selected_account.currency }}</small></div>
             <p class="detail-footnote">Фактический остаток на выбранную дату, без будущих выплат.
-              Новые счета активируются с нуля: переводы и подтверждённые корректировки вводятся отдельно.</p>
+              Для изменения укажи фактическую сумму — Fin запишет разницу отдельной операцией. Начальный снимок не меняется.</p>
+            {% if selected_account.iban %}
+              <dl class="facts"><div><dt>IBAN</dt><dd>{{ selected_account.iban }}</dd></div></dl>
+            {% endif %}
+            {% if selected_account.kind.value == 'bank' %}
+              <h3>Карты этого счёта</h3>
+              {% for card in cards if card.account_id == selected_account.id %}
+                <div class="detail-list-row">
+                  <span><strong>{{ card.name }}</strong> · {{ card.provider }} · •••• {{ card.last_four }}</span>
+                  {{ edit('Изменить', '/bank/edit_card', card.id, 'bank-cards') }}
+                  {{ remove('card', card.id, 'bank-cards') }}
+                </div>
+              {% else %}
+                <p class="placeholder">Карт пока нет. Карта использует деньги счёта, отдельного баланса нет.</p>
+              {% endfor %}
+              {% if selected_account.bank_id %}
+                <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#bank-cards"
+                   data-form-id="form-card" data-prefill-account="{{ selected_account.id }}">+ Привязать карту</a>
+              {% endif %}
+            {% endif %}
             {% if selected_account.bank_id in banks_by_id %}
               {% set institution = banks_by_id[selected_account.bank_id] %}
               <div class="external-links">
@@ -319,8 +360,12 @@
               </div>
             {% endif %}
             <div class="inspector-actions">
-              {% if opening %}{{ action('Движение денег', 'form-event', 'events') }}{% endif %}
-              {{ edit('Изменить', '/bank/edit_account', selected_account.id, 'accounts') }}
+              {% if opening and selected_account.id in balances and as_of > opening.as_of %}
+                <a class="action primary" href="/bank/forms?as_of={{ as_of.isoformat() }}#balance-adjustments"
+                   data-edit-action="/bank/adjust_balance" data-record-id="{{ selected_account.id }}">Установить остаток</a>
+              {% endif %}
+              {% if opening %}{{ action('Операция / перевод', 'form-event', 'events', 'subtle') }}{% endif %}
+              {{ edit('Реквизиты счёта', '/bank/edit_account', selected_account.id, 'accounts') }}
               {{ remove('cash' if selected_account.kind.value == 'cash' else 'account', selected_account.id, 'accounts') }}
             </div>
             <h3>Последние операции</h3>
@@ -443,6 +488,33 @@
             <div class="inspector-actions">
               {{ remove('control', selected_control.id, 'monthly-controls') }}
             </div>
+          {% elif area == 'money' %}
+            <p class="kicker">ОБЗОР СЧЕТОВ И КАРТ</p>
+            <h2>Все места хранения</h2>
+            <p class="detail-footnote">Деньги находятся на счетах и в наличных. Карты дают доступ к банковскому счёту и не удваивают его баланс.</p>
+            {% for bank in banks %}
+              <section class="money-overview-bank">
+                <h3>{{ bank.name }}</h3>
+                {% for account in bank_accounts if account.bank_id == bank.id %}
+                  <a class="detail-list-row" href="/bank?area=money&target={{ account.id|urlencode }}&as_of={{ as_of.isoformat() }}">
+                    <strong>{{ account.name }}</strong>
+                    <span>{{ account.currency }} · {% if account.id in balances %}{{ balances[account.id].amount|amount }}{% else %}—{% endif %}
+                    {% for card in cards if card.account_id == account.id %} · {{ card.provider }} •••• {{ card.last_four }}{% endfor %}</span>
+                  </a>
+                {% endfor %}
+                <a class="action subtle" href="/bank/forms?as_of={{ as_of.isoformat() }}#bank-accounts"
+                   data-form-id="form-account" data-prefill-bank="{{ bank.id }}">+ Счёт в {{ bank.name }}</a>
+              </section>
+            {% endfor %}
+            {% for account in cash_locations %}
+              <a class="detail-list-row" href="/bank?area=money&target={{ account.id|urlencode }}&as_of={{ as_of.isoformat() }}">
+                <strong>Наличные · {{ account.name }}</strong>
+                <span>{{ account.currency }} · {% if account.id in balances %}{{ balances[account.id].amount|amount }}{% else %}—{% endif %}</span>
+              </a>
+            {% endfor %}
+            {% if not banks and not cash_locations %}
+              <p class="placeholder">Добавь банк или наличные, затем зафиксируй исходный остаток.</p>
+            {% endif %}
           {% else %}
             <div class="welcome-inspector">
               <span class="welcome-symbol" aria-hidden="true">↳</span>

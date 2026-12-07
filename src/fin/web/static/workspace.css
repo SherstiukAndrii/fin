@@ -254,3 +254,17 @@ dd { margin:0;font-weight:650;overflow-wrap:anywhere; }
   border:1px solid #bed9e4;border-radius:7px;background:#f1f7fa;overflow-wrap:anywhere; }
 .external-links a:hover { background:#e4f2f7; }
 @media(max-width:760px) { .object-row.nested { padding-left:22px; } }
+
+/* Money: contextual actions, lightweight advanced settings and clear errors. */
+.advanced-money,.secondary-actions { align-self:center;position:relative; }
+.advanced-money summary,.secondary-actions summary { cursor:pointer;color:var(--quiet);font-size:12px; }
+.advanced-money .secondary-controls,.secondary-actions .secondary-controls { display:flex;flex-wrap:wrap;gap:7px;padding:9px 0; }
+.advanced-money .action,.secondary-actions .action { font-size:11px;min-height:30px; }
+.disabled-action { background:#f0f2f4;color:#85919b;cursor:not-allowed;border:1px solid #e1e6ea;opacity:.7; }
+.money-overview-bank { padding:12px 0 20px;border-bottom:1px solid var(--line); }
+.money-overview-bank h3 { margin:5px 0 11px; }
+.form-errors { margin:0 0 14px;padding:12px 14px;border:1px solid #e1b4b4;background:#fff2f2;border-radius:8px;color:#8a2932;font-size:13px; }
+.form-errors ul { margin:8px 0 0;padding-left:19px; }
+.form-errors li { margin:4px 0; }
+#workspace-dialog [aria-invalid="true"] { border-color:#bd4d58;outline:2px solid #f8d4d7; }
+#workspace-dialog-body .small { line-height:1.45; }
