@@ -281,7 +281,9 @@ def _submit(repo: SQLiteCashRepository, kind: str, form) -> None:
         if current is None:
             raise ValueError("Счёт ещё не активен на эту дату")
         if _decimal(form, "baseline") != current.amount:
-            raise ValueError("Остаток уже изменился. Открой форму заново, чтобы не дублировать данные")
+            raise ValueError(
+                "Остаток уже изменился. Открой форму заново, чтобы не дублировать данные"
+            )
         observed = _decimal(form, "observed")
         difference = observed - current.amount
         if difference == 0:

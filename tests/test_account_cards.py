@@ -26,7 +26,9 @@ def test_cards_share_bank_account_balance_and_do_not_create_money(tmp_path):
         account = CashAccount("money", "Operating", "UAH", AccountKind.BANK, "demo")
         repo.add_account(account)
         repo.save_opening_snapshot(
-            OpeningSnapshot(date(2028, 1, 1), (OpeningBalance("money", Money(Decimal("99"), "UAH")),))
+            OpeningSnapshot(
+                date(2028, 1, 1), (OpeningBalance("money", Money(Decimal("99"), "UAH")),)
+            )
         )
         repo.add_card(BankCard("a", "money", "Digital", "Visa", "0000"))
         repo.add_card(BankCard("b", "money", "Plastic", "Mastercard", "1111"))
@@ -36,7 +38,9 @@ def test_cards_share_bank_account_balance_and_do_not_create_money(tmp_path):
             repo.plan_delete("account", "money")
         card = repo.get_card("a")
         with pytest.raises(ValueError, match="another"):
-            repo.update_card(BankCard(card.id, "different", card.name, card.provider, card.last_four))
+            repo.update_card(
+                BankCard(card.id, "different", card.name, card.provider, card.last_four)
+            )
     with SQLiteCashRepository(path) as repo:
         assert len(repo.list_cards()) == 2
         plan = repo.plan_delete("card", "a")
@@ -63,7 +67,6 @@ def test_iban_validation_and_link_normalization():
         CashAccount("a", "Account", "UAH", AccountKind.BANK, iban="UA00INVALID")
 
 
-
 def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_path):
     path = tmp_path / "fictional-ui.sqlite3"
     with SQLiteCashRepository(path) as repo:
@@ -81,21 +84,39 @@ def test_web_cards_and_dated_balance_adjustment_are_separate_from_opening(tmp_pa
         assert 'id="form-card"' in source
         assert 'name="last_four"' in source
         assert 'name="iban"' in source
-        assert client.post(
-            "/bank/card",
-            data={"csrf": token, "account_id": "a", "name": "Digital",
-                  "provider": "Visa", "last_four": "0000"},
-            follow_redirects=False,
-        ).status_code == 303
+        assert (
+            client.post(
+                "/bank/card",
+                data={
+                    "csrf": token,
+                    "account_id": "a",
+                    "name": "Digital",
+                    "provider": "Visa",
+                    "last_four": "0000",
+                },
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
         shown = client.get("/bank?area=money&target=a&as_of=2028-02-01").text
         assert "•••• 0000" in shown
         assert 'data-edit-action="/bank/adjust_balance"' in shown
         data = {
-            "csrf": token, "id": "a", "baseline": "100", "observed": "125",
-            "effective_on": "2028-02-01", "reason": "Synthetic reconciliation",
+            "csrf": token,
+            "id": "a",
+            "baseline": "100",
+            "observed": "125",
+            "effective_on": "2028-02-01",
+            "reason": "Synthetic reconciliation",
         }
-        assert client.post("/bank/adjust_balance", data=data, follow_redirects=False).status_code == 303
-        assert client.post("/bank/adjust_balance", data=data, follow_redirects=False).status_code == 422
+        assert (
+            client.post("/bank/adjust_balance", data=data, follow_redirects=False).status_code
+            == 303
+        )
+        assert (
+            client.post("/bank/adjust_balance", data=data, follow_redirects=False).status_code
+            == 422
+        )
     with SQLiteCashRepository(path) as repo:
         assert repo.balances_on(date(2028, 2, 1))["a"].amount == Decimal("125")
         assert repo.get_opening_snapshot().balances[0].amount.amount == Decimal("100")
@@ -111,8 +132,12 @@ def test_bank_links_are_normalized_and_multiple_errors_are_displayed(tmp_path):
         token = client.app.state.csrf_token
         response = client.post(
             "/bank/bank",
-            data={"csrf": token, "name": "Fictional Bank",
-                  "website_url": "www.google.com", "cabinet_url": "example.org"},
+            data={
+                "csrf": token,
+                "name": "Fictional Bank",
+                "website_url": "www.google.com",
+                "cabinet_url": "example.org",
+            },
             follow_redirects=False,
         )
         assert response.status_code == 303
@@ -122,8 +147,12 @@ def test_bank_links_are_normalized_and_multiple_errors_are_displayed(tmp_path):
             assert bank.cabinet_url == "https://example.org"
         bad = client.post(
             "/bank/bank",
-            data={"csrf": token, "name": "", "website_url": "http://invalid.example",
-                  "cabinet_url": "javascript:alert(1)"},
+            data={
+                "csrf": token,
+                "name": "",
+                "website_url": "http://invalid.example",
+                "cabinet_url": "javascript:alert(1)",
+            },
             follow_redirects=False,
         )
         assert bad.status_code == 422
