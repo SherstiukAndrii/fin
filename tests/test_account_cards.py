@@ -216,8 +216,7 @@ def test_v7_to_v8_migration_keeps_ledger_and_private_backup(tmp_path, monkeypatc
         )
         db.execute("INSERT INTO opening_snapshot (id,as_of) VALUES (1,'2028-01-01')")
         db.execute(
-            "INSERT INTO opening_balances (account_id,amount,currency) "
-            "VALUES ('a','50.25','UAH')"
+            "INSERT INTO opening_balances (account_id,amount,currency) VALUES ('a','50.25','UAH')"
         )
         db.execute(
             "INSERT INTO cash_events (id,effective_on,kind) "
@@ -233,9 +232,7 @@ def test_v7_to_v8_migration_keeps_ledger_and_private_backup(tmp_path, monkeypatc
         assert repo.get_account("a").iban is None
         assert repo.list_currencies() == ("UAH", "GBP")
         assert repo.list_cards() == ()
-        assert repo.balances_on(date(2028, 1, 2)) == {
-            "a": Money(Decimal("55.25"), "UAH")
-        }
+        assert repo.balances_on(date(2028, 1, 2)) == {"a": Money(Decimal("55.25"), "UAH")}
         assert len(repo.list_cash_events()) == 1
         repo.add_card(BankCard("card", "a", "Digital", "Visa", "0000"))
     backups = list((tmp_path / "private" / "fin" / "backups").glob("fin-pre-v8-*.sqlite3"))
