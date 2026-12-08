@@ -155,6 +155,8 @@
       button.addEventListener("click", () => {
         stage.dataset.pane = name;
         update();
+        // A hidden mobile inspector has no measurable height until shown.
+        requestAnimationFrame(() => layoutControllers.forEach((render) => render()));
       });
       tabs.append(button);
     }
