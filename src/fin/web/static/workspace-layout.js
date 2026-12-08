@@ -193,7 +193,7 @@
       const newForm = freshToolbar.querySelector("#period-form");
       if (oldForm && newForm) {
         const oldArea = oldForm.querySelector('input[name="area"]');
-        oldArea.value = newForm.querySelector('input[name="area"]').value;
+        if (oldArea) oldArea.value = newForm.querySelector('input[name="area"]').value;
         oldForm.querySelector('input[name="target"]')?.remove();
         const target = newForm.querySelector('input[name="target"]');
         if (target) oldForm.prepend(target.cloneNode(true));
@@ -220,26 +220,48 @@
     activeFetch?.abort();
     const controller = new AbortController();
     activeFetch = controller;
+    const main = document.getElementById("workspace-main");
+    main?.setAttribute("aria-busy", "true");
     try {
       const response = await fetch(url, {credentials: "same-origin", signal: controller.signal});
       if (!response.ok) throw Error("Fin screen HTTP " + response.status);
       const documentRoot = new DOMParser().parseFromString(await response.text(), "text/html");
       const incoming = documentRoot.getElementById("workspace-stage");
       const current = document.getElementById("workspace-stage");
+      if (controller.signal.aborted) return;
       if (!incoming || !current) throw Error("Incompatible Fin workspace response");
       updateToolbarAndRail(documentRoot);
       current.replaceWith(incoming);
       if (historyMode === "push") history.pushState(null, "", url);
       initializeStage();
+      const toast = document.getElementById("workspace-toast");
+      if (toast?.dataset.navigationError) {
+        toast.textContent = "";
+        toast.removeAttribute("role");
+        delete toast.dataset.navigationError;
+      }
     } catch (error) {
-      if (error.name !== "AbortError") location.assign(url);
+      if (error.name !== "AbortError") {
+        // Keep the existing workspace visible instead of reloading the page.
+        console.error("Fin in-place navigation failed", error);
+        const toast = document.getElementById("workspace-toast");
+        if (toast) {
+          toast.textContent = "Не удалось переключить раздел. Проверь локальный сервер.";
+          toast.setAttribute("role", "alert");
+          toast.dataset.navigationError = "true";
+          toast.style.background = "#923f4b";
+        }
+      }
     } finally {
-      if (activeFetch === controller) activeFetch = null;
+      if (activeFetch === controller) {
+        activeFetch = null;
+        main?.removeAttribute("aria-busy");
+      }
     }
   }
 
   document.addEventListener("click", (event) => {
-    const link = event.target.closest?.('a[href^="/bank?"]');
+    const link = event.target.closest?.('a[href^="/bank"]');
     if (!link || event.defaultPrevented || event.button !== 0 ||
         event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
         link.hasAttribute("download") || link.target && link.target !== "_self") return;
@@ -258,6 +280,5 @@
     const observer = new MutationObserver(initializeStage);
     observer.observe(main, {childList:true});
   }
-  document.documentElement.classList.add("fin-enhanced");
   initializeStage();
 })();

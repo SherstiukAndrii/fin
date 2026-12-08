@@ -59,3 +59,21 @@ Design: `feat/global-fixed-workspace` starts at
 `feat/bank-registry-multiaccounts-v6`; it will be re-targeted to `master`
 only after PR #21 is merged and the ancestry is checked. No rebase,
 history rewrite or assistant-initiated merge.
+
+
+## 2026-12-08: navigation visual regression from user video
+
+A captured Money -> Home transition momentarily rendered the pre-enhancement
+Home page with all sections and the rail footnote; then the fixed tabbed
+workspace appeared. This is a layout flash during a hard document navigation,
+not a reason to shrink fonts or hide content. Prevent this with a small local
+synchronous head bootstrap: it marks the enhanced layout before CSS is painted
+when JavaScript is enabled. When JS is disabled, the accessible native HTML
+fallback still scrolls normally.
+
+The in-place navigator also handles the logo/Home URL and leaves the current
+workspace intact with an error message on a fetch failure; it must not
+silently fall back to an entire page reload. Keep header, rail and date picker
+stable across Home, Money, Portfolio, Payouts, Activity and Reconciliation.
+Manual browser replay at 30 FPS and low-powered/offline operation remain
+required; source-only regression tests do not prove zero visual shift.

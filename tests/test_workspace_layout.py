@@ -16,12 +16,16 @@ def test_shared_viewport_shell_on_all_areas(tmp_path, area):
         response = client.get(f"/bank?area={area}")
         css = client.get("/assets/workspace-layout.css")
         script = client.get("/assets/workspace-layout.js")
+        boot = client.get("/assets/workspace-boot.js")
 
     assert response.status_code == 200
-    assert css.status_code == script.status_code == 200
+    assert css.status_code == script.status_code == boot.status_code == 200
     assert 'id="workspace-stage"' in response.text
     assert f"workspace-stage-{area}" in response.text
     assert 'href="/assets/workspace-layout.css"' in response.text
+    assert '<script src="/assets/workspace-boot.js"></script>' in response.text
+    assert response.text.index("workspace-boot.js") < response.text.index("workspace.css")
+    assert 'document.documentElement.classList.add("fin-enhanced")' in boot.text
     assert 'src="/assets/workspace-layout.js"' in response.text
     assert 'id="workspace-main"' in response.text
     assert 'id="workspace-dialog"' in response.text
@@ -47,6 +51,9 @@ def test_home_uses_fixed_tabs_and_detail_areas_have_pageable_panels(tmp_path):
     assert "setupListPager" in js
     assert "setupInspectorPager" in js
     assert "setupMobilePanes" in js
+    assert 'a[href^="/bank"]' in js
+    assert "location.assign(url)" not in js
+    assert "navigationError" in js
     assert "A hidden mobile inspector has no measurable height until shown." in js
     assert 'history.pushState(null, "", url)' in js
     assert "new MutationObserver(initializeStage)" in js
