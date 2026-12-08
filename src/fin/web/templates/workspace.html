@@ -8,9 +8,11 @@
   <title>Fin — рабочее пространство</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=ux17-4">
   <link rel="stylesheet" href="/assets/workspace.css">
+  <link rel="stylesheet" href="/assets/workspace-layout.css">
   <script src="/assets/workspace.js" defer></script>
+  <script src="/assets/workspace-layout.js" defer></script>
 </head>
-<body>
+<body data-fin-workspace="true">
 {% macro action(label, form_id, fallback, modifier='primary') -%}
   <a class="action {{ modifier }}" href="/bank/forms?as_of={{ as_of.isoformat() }}#{{ fallback }}"
      data-form-id="{{ form_id }}">{{ label }}</a>
@@ -71,6 +73,7 @@
         <a class="today" href="/bank?area={{ area }}{% if target %}&target={{ target|urlencode }}{% endif %}&as_of={{ today.isoformat() }}">Сегодня</a>
       </form>
     </div>
+    <div id="workspace-stage" class="workspace-stage workspace-stage-{{ area }}" data-area="{{ area }}">
     {% if missing_db %}
       <div class="attention" role="status">База не создана. Выполни <code>Fin: DB Init</code> и открой рабочее пространство снова.</div>
     {% elif warning %}
@@ -81,7 +84,12 @@
     <div class="page-heading"><div><p class="kicker">СНАЧАЛА ГЛАВНОЕ</p><h1>Финансовая картина</h1>
       <p>На {{ as_of.strftime('%d.%m.%Y') }}. Здесь только состояние и действия, а не все формы сразу.</p>
     </div></div>
-    <section class="overview-balance" aria-labelledby="cash-heading">
+    <nav class="home-tabs" role="tablist" aria-label="Разделы главной">
+      <button type="button" role="tab" data-home-tab="balance" aria-controls="home-balance" aria-selected="true">Остатки</button>
+      <button type="button" role="tab" data-home-tab="tasks" aria-controls="home-tasks" aria-selected="false">Действия</button>
+      <button type="button" role="tab" data-home-tab="queue" aria-controls="home-queue" aria-selected="false">Требует внимания</button>
+    </nav>
+    <section id="home-balance" class="overview-balance home-panel is-current" role="tabpanel" data-home-panel="balance" aria-labelledby="cash-heading">
       <div class="section-top"><h2 id="cash-heading">Доступные деньги</h2><a href="/bank?area=money&as_of={{ as_of.isoformat() }}">Открыть деньги</a></div>
       {% if outlook %}
       <div class="balance-strip">{% for balance in outlook %}
@@ -93,7 +101,7 @@
       {% endfor %}</div>
       {% else %}{{ empty_state('Остатков пока нет', 'Добавь банковский счёт или наличные и начальный снимок.') }}{% endif %}
     </section>
-    <section class="start-tasks" aria-labelledby="task-heading">
+    <section id="home-tasks" class="start-tasks home-panel" role="tabpanel" data-home-panel="tasks" aria-labelledby="task-heading">
       {% if not opening %}
       <h2 id="task-heading">Начни с начальных остатков</h2>
       <div class="setup-hint">
@@ -115,7 +123,7 @@
       </div>
       {% endif %}
     </section>
-    <section class="work-queue" aria-labelledby="queue-heading">
+    <section id="home-queue" class="work-queue home-panel" role="tabpanel" data-home-panel="queue" aria-labelledby="queue-heading">
       <div class="section-top"><h2 id="queue-heading">Требует внимания</h2><a href="/bank?area=due&as_of={{ as_of.isoformat() }}">Все выплаты</a></div>
       {% if overdue_count %}<p class="attention compact">{{ overdue_count }} запланированных выплат с прошедшей датой и непогашенным остатком. Это не подтверждение фактических денег.</p>{% endif %}
       {% if outstanding %}
@@ -527,6 +535,7 @@
       </div>
     {% endif %}
     <footer class="footnote">Fin · локальный финансовый учёт · данные хранятся в личной SQLite, без облачных сервисов.</footer>
+    </div>
   </main>
 </div>
 <dialog id="workspace-dialog" aria-label="Действие с объектом">

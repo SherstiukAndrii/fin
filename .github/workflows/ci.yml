@@ -31,5 +31,6 @@ jobs:
       - name: JavaScript syntax
         run: |
           node --check src/fin/web/static/workspace.js
+          node --check src/fin/web/static/workspace-layout.js
       - name: Test
         run: python -m pytest -v
