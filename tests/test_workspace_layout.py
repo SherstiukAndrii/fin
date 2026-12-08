@@ -20,7 +20,7 @@ def test_shared_viewport_shell_on_all_areas(tmp_path, area):
     assert response.status_code == 200
     assert css.status_code == script.status_code == 200
     assert 'id="workspace-stage"' in response.text
-    assert f'workspace-stage-{area}' in response.text
+    assert f"workspace-stage-{area}" in response.text
     assert 'href="/assets/workspace-layout.css"' in response.text
     assert 'src="/assets/workspace-layout.js"' in response.text
     assert 'id="workspace-main"' in response.text
@@ -48,4 +48,4 @@ def test_home_uses_fixed_tabs_and_detail_areas_have_pageable_panels(tmp_path):
     assert "setupInspectorPager" in js
     assert "setupMobilePanes" in js
     assert 'history.pushState(null, "", url)' in js
-    assert 'new MutationObserver(initializeStage)' in js
+    assert "new MutationObserver(initializeStage)" in js
