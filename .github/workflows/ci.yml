@@ -32,5 +32,6 @@ jobs:
         run: |
           node --check src/fin/web/static/workspace.js
           node --check src/fin/web/static/workspace-layout.js
+          node --check src/fin/web/static/workspace-boot.js
       - name: Test
         run: python -m pytest -v
