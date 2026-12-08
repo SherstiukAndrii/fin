@@ -12,7 +12,7 @@ def test_shared_viewport_shell_on_all_areas(tmp_path, area):
     path = tmp_path / "fictional-fixed-workspace.sqlite3"
     with SQLiteCashRepository(path):
         pass
-    with TestClient(create_app(path)) as client:
+    with TestClient(create_app(path), base_url="http://localhost") as client:
         response = client.get(f"/bank?area={area}")
         css = client.get("/assets/workspace-layout.css")
         script = client.get("/assets/workspace-layout.js")
@@ -31,7 +31,7 @@ def test_home_uses_fixed_tabs_and_detail_areas_have_pageable_panels(tmp_path):
     path = tmp_path / "fictional-tabs.sqlite3"
     with SQLiteCashRepository(path):
         pass
-    with TestClient(create_app(path)) as client:
+    with TestClient(create_app(path), base_url="http://localhost") as client:
         home = client.get("/bank?area=home")
         money = client.get("/bank?area=money")
         css = client.get("/assets/workspace-layout.css").text
