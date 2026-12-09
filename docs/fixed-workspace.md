@@ -77,3 +77,19 @@ silently fall back to an entire page reload. Keep header, rail and date picker
 stable across Home, Money, Portfolio, Payouts, Activity and Reconciliation.
 Manual browser replay at 30 FPS and low-powered/offline operation remain
 required; source-only regression tests do not prove zero visual shift.
+
+### Repeated section switches
+
+Rail updates can turn relative links into absolute ones. Match the normalized
+same-origin `/bank` URL so repeated clicks do not reload the document.
+Chromium CI opens all six sections, returns Home via the logo, and goes back.
+It verifies that no extra document is loaded and the header, rail, and date
+input remain mounted.
+
+Run the browser test locally with a disposable SQLite database:
+
+```shell
+python -m pip install -e ".[dev,browser]"
+python -m playwright install chromium
+python -m pytest -v browser_tests
+```

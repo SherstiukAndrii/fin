@@ -51,7 +51,6 @@ def test_home_uses_fixed_tabs_and_detail_areas_have_pageable_panels(tmp_path):
     assert "setupListPager" in js
     assert "setupInspectorPager" in js
     assert "setupMobilePanes" in js
-    assert 'a[href^="/bank"]' in js
     assert "location.assign(url)" not in js
     assert "navigationError" in js
     assert "A hidden mobile inspector has no measurable height until shown." in js

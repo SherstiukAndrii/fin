@@ -261,12 +261,18 @@
   }
 
   document.addEventListener("click", (event) => {
-    const link = event.target.closest?.('a[href^="/bank"]');
-    if (!link || event.defaultPrevented || event.button !== 0 ||
+    const link = event.target.closest?.("a[href]");
+    if (!(link instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0 ||
         event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-        link.hasAttribute("download") || link.target && link.target !== "_self") return;
-    const url = new URL(link.href, location.href);
-    if (url.pathname !== "/bank") return;
+        link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    // Updating the rail can turn relative hrefs into absolute ones. Match the URL, not its spelling.
+    let url;
+    try {
+      url = new URL(link.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== location.origin || url.pathname !== "/bank") return;
     event.preventDefault();
     void navigate(url.href);
   });
